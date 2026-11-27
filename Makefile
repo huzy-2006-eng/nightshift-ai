@@ -3,7 +3,7 @@ SHELL := /bin/bash
 ADMIN := $${SANDBOX_ADMIN_TOKEN:-local-sandbox-admin}
 CP := http://127.0.0.1:8082
 SCENARIO ?= s1
-COMPOSE := docker compose
+COMPOSE := HOST_UID=$$(id -u) HOST_GID=$$(id -g) docker compose
 
 .PHONY: help setup up down logs break heal reset kill resume status approve deny test trap verify dev-serve dev-watch
 
@@ -12,7 +12,8 @@ help:  ## show this help
 
 setup:  ## one-time: create .env, enable the secret-scanning git hook
 	@test -f .env || cp .env.example .env
-	@git config core.hooksPath .githooks
+	@mkdir -p traces reports run
+	@git config core.hooksPath .githooks 2>/dev/null || true
 	@echo "Edit .env and set GEMINI_API_KEY (or NIGHTSHIFT_LLM=mock)."
 
 up: setup  ## build and start the sandbox, the agent and the watcher
@@ -54,7 +55,7 @@ deny:  ## deny a pending action: make deny ID=APR-xxxx
 	@curl -s -XPOST localhost:8080/api/approvals/$(ID) -H 'content-type: application/json' -d '{"decision":"deny","who":"make deny"}'; echo
 
 verify:  ## check every committed trace's hash chain
-	@for f in traces/*.jsonl; do echo -n "$$f: "; $(COMPOSE) exec -T agent nightshift verify-trace "$$f" 2>/dev/null || nightshift verify-trace "$$f"; done
+	@$(COMPOSE) run --rm --no-deps -T agent sh -c 'for f in traces/*.jsonl; do printf "%s: " "$$f"; nightshift verify-trace "$$f"; done'
 
 test:  ## unit tests (no Docker, no API key needed)
 	uv run --extra dev pytest -q

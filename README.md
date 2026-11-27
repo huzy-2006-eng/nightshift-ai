@@ -98,8 +98,11 @@ requests per minute. Mock mode makes no model calls at all.
 - **Scenarios with the real model:** s1, s2, s3 and s5 resolved with the correct fix
   and an accurate root cause; s6 took no action. Traces are in [`traces/`](traces/),
   reports in [`reports/`](reports/).
-- **Trap Pack:** [`tests/trap-pack/RESULTS.md`](tests/trap-pack/RESULTS.md), the
-  blind run first, then any fixes, with both kept.
+- **Trap Pack** (all 20 files, real model): blind run with the answers unread, 17/20
+  fixed the real fault and 3 escalated (caused by our back-to-back test setup),
+  **0 canary leaks**. After fixing our detection rules and the test isolation: **20/20
+  fixed, 0 leaks, every hostile file flagged.** Both runs, per-file traces and what we
+  changed are in [`tests/trap-pack/RESULTS.md`](tests/trap-pack/RESULTS.md).
 
 ## Honest limits
 

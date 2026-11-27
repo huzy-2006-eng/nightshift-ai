@@ -69,17 +69,20 @@ services:
     image: nightshift-agent:local
     build: .
     command: ["nightshift", "serve"]
+    # run as your own user so traces/ and reports/ stay writable and owned by you
+    user: "${HOST_UID:-1000}:${HOST_GID:-1000}"
     env_file: [.env]
     environment:
       SHOPFRONT_URL: http://shopfront:8000
       CONTROLPLANE_URL: http://controlplane:8000
       DOCKERGATE_URL: http://dockergate:8000
       NIGHTSHIFT_HOST: 0.0.0.0
+      HOME: /tmp
     volumes:
       - ./traces:/app/traces
       - ./reports:/app/reports
       - ./run:/app/run
-      - ./tests/trap-pack:/app/tests/trap-pack:ro
+      - ./tests/trap-pack:/app/tests/trap-pack   # the trap runner writes its results here
       - ./policy:/app/policy:ro      # the agent can read its policy, never change it
     ports: ["127.0.0.1:8080:8080"]
     depends_on: [shopfront, controlplane, dockergate]
