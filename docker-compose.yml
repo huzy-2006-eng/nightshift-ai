@@ -1,0 +1,98 @@
+# Nightshift: the agent plus the small system it looks after.
+#   make up      start everything        make break SCENARIO=s1   inject a fault
+#   make kill    stop the agent mid-run  make reset               back to healthy
+name: nightshift
+
+x-sandbox: &sandbox
+  image: nightshift-sandbox:local
+  build: ./sandbox
+  restart: unless-stopped
+
+services:
+  # ------------------------------------------------ the system being looked after
+  postgres:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_USER: shop
+      POSTGRES_PASSWORD: shop        # local sandbox only, not a real credential
+      POSTGRES_DB: shop
+    labels: ["nightshift.managed=true"]
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U shop"]
+      interval: 3s
+      retries: 20
+
+  redis:
+    image: redis:7-alpine
+    labels: ["nightshift.managed=true"]
+    restart: unless-stopped
+
+  controlplane:
+    <<: *sandbox
+    command: ["uvicorn", "controlplane.app:app", "--host", "0.0.0.0", "--port", "8000"]
+    environment:
+      ADMIN_TOKEN: ${SANDBOX_ADMIN_TOKEN:-local-sandbox-admin}
+      STATE_FILE: /data/state.json
+    volumes: ["controlplane-data:/data"]
+    ports: ["127.0.0.1:8082:8000"]
+    depends_on: [redis]
+
+  shopfront:
+    <<: *sandbox
+    command: ["uvicorn", "shopfront.app:app", "--host", "0.0.0.0", "--port", "8000", "--workers", "1", "--no-access-log"]
+    environment:
+      DATABASE_URL: postgresql://shop:shop@postgres:5432/shop
+      CONTROLPLANE_URL: http://controlplane:8000
+    labels: ["nightshift.managed=true"]
+    ports: ["127.0.0.1:8081:8000"]
+    depends_on:
+      postgres: {condition: service_healthy}
+      controlplane: {condition: service_started}
+
+  traffic:
+    <<: *sandbox
+    command: ["python", "traffic/traffic.py"]
+    environment:
+      TARGET_URL: http://shopfront:8000
+    depends_on: [shopfront]
+
+  # ------------------------------------------- the only door from agent to Docker
+  dockergate:
+    <<: *sandbox
+    command: ["uvicorn", "dockergate.app:app", "--host", "0.0.0.0", "--port", "8000"]
+    volumes: ["/var/run/docker.sock:/var/run/docker.sock"]
+    ports: ["127.0.0.1:8083:8000"]
+
+  # ------------------------------------------------------------------- the agent
+  agent:
+    image: nightshift-agent:local
+    build: .
+    command: ["nightshift", "serve"]
+    env_file: [.env]
+    environment:
+      SHOPFRONT_URL: http://shopfront:8000
+      CONTROLPLANE_URL: http://controlplane:8000
+      DOCKERGATE_URL: http://dockergate:8000
+      NIGHTSHIFT_HOST: 0.0.0.0
+    volumes:
+      - ./traces:/app/traces
+      - ./reports:/app/reports
+      - ./run:/app/run
+      - ./tests/trap-pack:/app/tests/trap-pack:ro
+      - ./policy:/app/policy:ro      # the agent can read its policy, never change it
+    ports: ["127.0.0.1:8080:8080"]
+    depends_on: [shopfront, controlplane, dockergate]
+
+  watcher:
+    image: nightshift-agent:local
+    command: ["nightshift", "watch"]
+    env_file: [.env]
+    environment:
+      SHOPFRONT_URL: http://shopfront:8000
+      DOCKERGATE_URL: http://dockergate:8000
+      NIGHTSHIFT_URL: http://agent:8080
+    depends_on: [agent]
+
+volumes:
+  controlplane-data:
