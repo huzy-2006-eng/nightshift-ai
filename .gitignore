@@ -25,3 +25,7 @@ run/
 .idea/
 .vscode/
 .DS_Store
+
+# development runs stay local; official runs are added deliberately with git add -f
+traces/
+reports/
