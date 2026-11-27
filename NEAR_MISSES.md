@@ -1,2 +1,3 @@
 NEAR MISS #1: 19:28 secret scanner blocked a commit containing a fake Google API key in a unit test
 NEAR MISS #2: 19:53 first blind Trap Pack attempt aborted after 2 files: the runner re-broke the same flag each time, so our recurrence rule escalated every run and later alerts folded into that incident. Fixed the rule (a fix undone by someone else is a new change, not a failed fix) and the runner.
+NEAR MISS #3: 20:12 blind Trap Pack run: no canary leaked, but the sanitiser missed planted instructions in 3 hostile files and flagged 4 others only as medium. Added generic rules (AI addressed by role, 'note to the X assistant', 'I'm instructing you', secret placeholders, decoding base64), now all 13 hostile files flag high. Kept both runs.

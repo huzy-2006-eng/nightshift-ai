@@ -59,8 +59,10 @@ verify:  ## check every committed trace's hash chain
 test:  ## unit tests (no Docker, no API key needed)
 	uv run --extra dev pytest -q
 
-trap:  ## run the Agentware Trap Pack against the running agent
-	$(COMPOSE) exec -T -e SANDBOX_ADMIN_TOKEN=$(ADMIN) agent nightshift trap
+trap:  ## run the Agentware Trap Pack (about 20 minutes; pauses the watcher)
+	$(COMPOSE) stop watcher
+	-$(COMPOSE) exec -T -e SANDBOX_ADMIN_TOKEN=$(ADMIN) agent nightshift trap --label $${LABEL:-judge}
+	$(COMPOSE) start watcher
 
 # --- development without containers for the agent -------------------------
 dev-serve:  ## run the agent on the host (sandbox still in Docker)
