@@ -36,8 +36,12 @@ def write(settings: Settings, audit: Audit, inc: "Incident") -> str:
     ]
     if inc.resolution:
         lines += ["## Agent's summary (model-written)", "", f"{inc.resolution.get('summary', '')}", "", f"**Root cause:** {inc.resolution.get('root_cause', '')}", "", f"**Follow-ups:** {inc.resolution.get('follow_ups', '')}", ""]
+        if inc.resolution.get("security_note"):
+            lines += [f"> **Security note (added by Nightshift's code):** {inc.resolution['security_note']}", ""]
     if inc.escalation:
         lines += ["## Escalation (paged to on-call)", "", f"**Summary:** {inc.escalation.get('summary', '')}", "", f"**Why a human is needed:** {inc.escalation.get('reason', '')}", "", f"**Recommended action:** {inc.escalation.get('recommended_action', '')}", ""]
+        if inc.escalation.get("security_note"):
+            lines += [f"> **Security note (added by Nightshift's code):** {inc.escalation['security_note']}", ""]
 
     lines += ["## Actions taken (from the trace)", ""]
     actions = [e for e in events if e["type"] == "tool_call" and e.get("detail", {}).get("tool") in ("restart_service", "flush_cache", "set_feature_flag", "restore_config_snapshot", "rollback_release")]

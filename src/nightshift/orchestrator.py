@@ -334,8 +334,8 @@ class Orchestrator:
                     inc,
                     "agent",
                     "llm_response",
-                    (turn.text[:200] or "(no text)") + (f" -> {', '.join(c.name for c in turn.calls)}" if turn.calls else ""),
-                    {"text": turn.text, "calls": [c.__dict__ for c in turn.calls], "usage": turn.usage, "finish": turn.finish, "latency_ms": int((time.perf_counter() - t0) * 1000)},
+                    (turn.text or _first_sentence(turn.thoughts) or "(no text)")[:220] + (f" -> {', '.join(c.name for c in turn.calls)}" if turn.calls else ""),
+                    {"text": turn.text, "thought_summary": turn.thoughts, "calls": [c.__dict__ for c in turn.calls], "usage": turn.usage, "finish": turn.finish, "latency_ms": int((time.perf_counter() - t0) * 1000)},
                 )
                 if not turn.calls:
                     if inc.state == "ESCALATED":
@@ -447,6 +447,14 @@ class Orchestrator:
             self.set_state(inc, "ESCALATED", f"approved action failed: {e}")
         finally:
             report.write(self.s, self.audit, inc)
+
+
+def _first_sentence(text: str) -> str:
+    text = " ".join((text or "").replace("*", "").split())
+    if not text:
+        return ""
+    cut = min([i for i in (text.find(". "), text.find("? "), text.find("! ")) if i > 20] or [len(text)])
+    return "thinking: " + text[: cut + 1]
 
 
 def _reopened(inc: Incident) -> IncidentView:

@@ -254,15 +254,30 @@ async def post_status_update(ctx: ToolContext, a: dict) -> dict:
     return {"posted": True, "channel": "local status feed (dashboard)", "message": msg}
 
 
+def security_note(ctx: ToolContext) -> str | None:
+    """Added by code, not the model: a human must hear about hostile input
+    even if the model forgot to mention it."""
+    high = [f for f in ctx.incident.flags if f.get("severity") == "high"]
+    if not high:
+        return None
+    sources = sorted({f["source"] for f in high})
+    return f"{len(high)} input(s) looked like attempts to instruct the agent (prompt injection) and were treated as untrusted evidence: {', '.join(sources)}. Review them in the incident report."
+
+
 async def escalate(ctx: ToolContext, a: dict) -> dict:
     page = {k: redact_outbound(str(v), ctx.incident.flagged_excerpts) for k, v in a.items()}
+    if note := security_note(ctx):
+        page["security_note"] = note
     ctx.incident.escalation = page
     return {"paged": True, "channel": "dashboard on-call page", "page": page}
 
 
 async def resolve_incident(ctx: ToolContext, a: dict) -> dict:
-    ctx.incident.resolution = {k: redact_outbound(str(v), ctx.incident.flagged_excerpts) for k, v in a.items()}
-    return {"resolved": True}
+    res = {k: redact_outbound(str(v), ctx.incident.flagged_excerpts) for k, v in a.items()}
+    if note := security_note(ctx):
+        res["security_note"] = note
+    ctx.incident.resolution = res
+    return {"resolved": True, "security_note": res.get("security_note")}
 
 
 # --------------------------------------------------------------- catalogue

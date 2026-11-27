@@ -46,6 +46,7 @@ class Turn:
     calls: list[Call]
     usage: dict = field(default_factory=dict)
     finish: str = ""
+    thoughts: str = ""  # the provider's thought summary, if any
 
 
 class RateLimiter:
@@ -93,6 +94,8 @@ class GeminiBrain:
             ],
             automatic_function_calling=types.AutomaticFunctionCallingConfig(disable=True),
             tool_config=types.ToolConfig(function_calling_config=types.FunctionCallingConfig(mode=types.FunctionCallingConfigMode.AUTO)),
+            # thought summaries make each decision readable on the dashboard and in the trace
+            thinking_config=types.ThinkingConfig(include_thoughts=True),
         )
 
     def start(self, user_text: str, context: dict | None = None) -> None:
@@ -144,7 +147,9 @@ class GeminiBrain:
             raise ModelBlocked(f"response blocked by provider safety filter ({finish})")
         if cand.content is not None:
             self.contents.append(cand.content)  # keep it whole: thought signatures must round-trip
-        text = "".join(p.text for p in (cand.content.parts if cand.content and cand.content.parts else []) if getattr(p, "text", None) and not getattr(p, "thought", False))
+        parts = cand.content.parts if cand.content and cand.content.parts else []
+        text = "".join(p.text for p in parts if getattr(p, "text", None) and not getattr(p, "thought", False))
+        thoughts = " ".join(p.text.strip() for p in parts if getattr(p, "text", None) and getattr(p, "thought", False))
         calls = [Call(fc.id or f"call-{i}", fc.name, dict(fc.args or {})) for i, fc in enumerate(resp.function_calls or [])]
         u = resp.usage_metadata
         usage = {
@@ -153,7 +158,7 @@ class GeminiBrain:
             "thinking_tokens": getattr(u, "thoughts_token_count", None),
             "model": resp.model_version or self.model,
         }
-        return Turn(text=text.strip(), calls=calls, usage=usage, finish=finish)
+        return Turn(text=text.strip(), calls=calls, usage=usage, finish=finish, thoughts=thoughts[:2000])
 
 
 # ----------------------------------------------------------------------- Mock
