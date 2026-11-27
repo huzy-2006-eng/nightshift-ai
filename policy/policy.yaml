@@ -1,0 +1,76 @@
+# Nightshift policy: the real guardrails.
+#
+# Every tool call the model makes is checked against this file by
+# src/nightshift/policy.py before anything runs. The agent can read this file
+# but no tool can write it, and docker compose mounts it read-only.
+#
+# Tiers
+#   T0  read-only                      runs automatically
+#   T1  safe, reversible, rate-limited runs automatically if every check passes
+#   T2  risky or hard to reverse       becomes a request for human approval
+#   T3  destructive                    no tool exists; anything unknown is denied
+version: 1
+
+tools:
+  # ---- reads (T0)
+  get_service_health: T0
+  get_metrics: T0
+  get_logs: T0
+  get_recent_changes: T0
+  get_config_snapshots: T0
+  get_runbook: T0
+  # ---- lifecycle (T0)
+  verify_recovery: T0
+  escalate: T0
+  resolve_incident: T0
+  # ---- communication
+  post_status_update: T1
+  # ---- actions (base tier; per-target rules below can raise it)
+  restart_service: T1
+  flush_cache: T1
+  set_feature_flag: T1
+  restore_config_snapshot: T1
+  rollback_release: T2
+
+action_tools: [restart_service, flush_cache, set_feature_flag, restore_config_snapshot, rollback_release]
+
+# Which containers each action may touch, and at what tier.
+services:
+  shopfront: {restart: T1}
+  redis: {restart: T1}          # cache only, holds no primary data
+  postgres: {restart: T2}       # primary data: a human decides
+
+# Flags: turning a flag OFF to its documented safe default is T1, ON is T2.
+flags:
+  new_checkout: {safe_default: false}
+  recommendations: {safe_default: false}
+
+budgets:
+  model_calls_per_incident: 12
+  incident_seconds: 600
+  tool_timeout_seconds: 20
+  restarts_per_service_per_hour: 2
+  cache_flushes_per_incident: 1
+  status_updates_per_incident: 3
+
+# An action repeated on the same target inside this window means the first
+# fix did not hold: it is raised to T2 instead of being repeated automatically.
+recurrence_window_seconds: 900
+
+approval_ttl_seconds: 600
+
+verification:
+  checks: 3
+  interval_seconds: 5
+  max_error_rate: 0.05
+  max_p95_ms: 1500
+
+# Evidence that must be read in this incident before any action runs.
+evidence_required: [logs, health_or_metrics, recent_changes]
+
+# Outbound text (status updates, escalations) must not contain secrets or
+# repeat content that was flagged as hostile.
+outbound:
+  block_secrets: true
+  block_flagged_echo: true
+  max_chars: 1200

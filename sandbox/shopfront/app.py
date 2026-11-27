@@ -197,6 +197,7 @@ def metrics(window_s: int = 300):
             p95 = lat[int(len(lat) * 0.95) - 1] if lat else 0.0
             series.append({
                 "t": time.strftime("%H:%M:%S", time.gmtime(b["t"])),
+                "ts": b["t"],
                 "requests": b["requests"],
                 "errors": b["errors"],
                 "error_rate": round(b["errors"] / b["requests"], 3) if b["requests"] else 0.0,

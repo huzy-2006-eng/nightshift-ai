@@ -10,6 +10,7 @@ RUN --mount=type=secret,id=ca,required=false \
     if [ -s /run/secrets/ca ]; then export PIP_CERT=/run/secrets/ca; fi; \
     pip install --no-cache-dir .
 COPY policy ./policy
+COPY runbooks ./runbooks
 # Runs as an unprivileged user; it has no Docker socket and no database credentials.
 RUN useradd --create-home nightshift && mkdir -p /app/run /app/traces /app/reports && chown -R nightshift /app/run /app/traces /app/reports
 USER nightshift
