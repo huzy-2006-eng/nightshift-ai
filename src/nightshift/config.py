@@ -24,7 +24,7 @@ class Settings:
 
     # model
     llm: str = field(default_factory=lambda: _env("NIGHTSHIFT_LLM", "gemini"))  # gemini | mock
-    model: str = field(default_factory=lambda: _env("NIGHTSHIFT_MODEL", "gemini-flash-lite-latest"))
+    model: str = field(default_factory=lambda: _env("NIGHTSHIFT_MODEL", "gemini-3.5-flash-lite"))
     gemini_api_key: str = field(default_factory=lambda: _env("GEMINI_API_KEY", ""))
     requests_per_minute: int = field(default_factory=lambda: int(_env("NIGHTSHIFT_RPM", "8")))
 
