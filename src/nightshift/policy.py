@@ -116,7 +116,11 @@ class Policy:
         halted: bool,
         snapshots: list[dict] | None = None,
         now: float | None = None,
+        external_changes: dict[str, float] | None = None,
     ) -> Verdict:
+        """external_changes maps a target (e.g. "flag:new_checkout") to the time
+        someone other than Nightshift last changed it, from the control plane's
+        change history."""
         now = now or time.time()
         b = self.budgets
 
@@ -181,11 +185,14 @@ class Policy:
             if missing:
                 return Verdict("deny", tier, "6-evidence", f"investigate first: not yet read {sorted(missing)}")
 
-        # 7 recurrence: the same fix on the same target did not hold
+        # 7 recurrence: the same fix on the same target did not hold.
+        # If someone else changed the target after our fix (e.g. re-enabled
+        # the flag), the problem is a new change, not a failed fix.
         if tool in self.action_tools:
             target = self.target_of(tool, args)
             window = self.doc["recurrence_window_seconds"]
-            prior = [e for e in ledger if e.target == target and e.tool == tool and e.outcome == "executed" and now - e.ts < window]
+            changed_at = (external_changes or {}).get(target, 0)
+            prior = [e for e in ledger if e.target == target and e.tool == tool and e.outcome == "executed" and now - e.ts < window and e.ts > changed_at]
             if prior:
                 new = _raise(tier, "T2")
                 if new != tier:

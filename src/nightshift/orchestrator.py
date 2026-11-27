@@ -185,6 +185,31 @@ class Orchestrator:
         task = asyncio.create_task(self.run(inc), name=inc.id)
         return self.kill.track(task)
 
+    async def external_changes(self) -> dict[str, float]:
+        """Latest change per target made by anyone other than Nightshift.
+        Uses the structured fields of the control plane's change log (kind,
+        author, timestamps, flag names), never its free-text descriptions."""
+        import calendar
+
+        try:
+            r = await self.http.get(f"{self.s.controlplane_url}/changes", params={"since_minutes": 60})
+            changes = r.json().get("changes", [])
+        except (httpx.HTTPError, ValueError):
+            return {}
+        out: dict[str, float] = {}
+        for c in changes:
+            if str(c.get("author", "")).startswith("nightshift"):
+                continue
+            try:
+                ts = calendar.timegm(time.strptime(c["ts"], "%Y-%m-%dT%H:%M:%SZ"))
+            except (KeyError, ValueError):
+                continue
+            kind, d = c.get("kind"), c.get("detail") or {}
+            target = {"flag": f"flag:{d.get('flag')}", "config": "config:shopfront", "release": "release:shopfront", "cache": "cache:redis"}.get(kind)
+            if target:
+                out[target] = max(out.get(target, 0), ts)
+        return out
+
     # ------------------------------------------------------------ tool path
     async def call_tool(self, inc: Incident, call: Call, actor: str, ctx: ToolContext) -> dict:
         """Policy check, then execution, with every step audited. Returns the
@@ -205,7 +230,8 @@ class Orchestrator:
                 await TOOLS["get_config_snapshots"].handler(ctx, {})
             except ToolError:
                 pass
-        verdict = self.policy.evaluate(call.name, call.args, inc.view(), self.ledger, self.kill.halted, snapshots=ctx.snapshots_cache)
+        ext = await self.external_changes() if call.name in self.policy.action_tools else {}
+        verdict = self.policy.evaluate(call.name, call.args, inc.view(), self.ledger, self.kill.halted, snapshots=ctx.snapshots_cache, external_changes=ext)
         self.emit(inc, "policy", "policy_verdict", f"{verdict.decision.upper()} {call.name} [{verdict.tier}, rule {verdict.rule}]: {verdict.reason}", verdict.as_dict())
 
         if verdict.decision == "deny":

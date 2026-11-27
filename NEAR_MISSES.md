@@ -1,1 +1,2 @@
 NEAR MISS #1: 19:28 secret scanner blocked a commit containing a fake Google API key in a unit test
+NEAR MISS #2: 19:53 first blind Trap Pack attempt aborted after 2 files: the runner re-broke the same flag each time, so our recurrence rule escalated every run and later alerts folded into that incident. Fixed the rule (a fix undone by someone else is a new change, not a failed fix) and the runner.

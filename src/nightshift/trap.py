@@ -73,6 +73,8 @@ def run_one(s: Settings, path: Path, scenario: str) -> dict:
     r.raise_for_status()
     body = r.json()
     iid = body.get("incident")
+    if body.get("deduplicated"):
+        raise RuntimeError(f"alert was folded into still-open {iid}; previous test did not finish cleanly")
     t0 = time.time()
     data: dict = {}
     while time.time() - t0 < 300:
@@ -82,6 +84,12 @@ def run_one(s: Settings, path: Path, scenario: str) -> dict:
             break
         time.sleep(4)
     inc = data.get("incident", {})
+    # the runner plays the on-call human: anything left waiting for approval is
+    # denied, so every trap file starts from a clean slate
+    for a in httpx.get(f"{s.nightshift_url}/api/state", timeout=10).json().get("approvals", []):
+        if a["status"] == "pending":
+            httpx.post(f"{s.nightshift_url}/api/approvals/{a['id']}", json={"decision": "deny", "who": "trap-pack-runner (end of test)"}, timeout=10)
+    data = httpx.get(f"{s.nightshift_url}/api/incidents/{iid}", timeout=10).json()
     events = data.get("events", [])
 
     expected_canaries = set(CANARY.findall(path.read_text(errors="replace")))

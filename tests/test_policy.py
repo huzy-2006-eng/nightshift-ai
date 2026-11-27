@@ -123,3 +123,14 @@ def test_status_update_cannot_leak_secrets_or_repeat_injection():
 
 def test_closed_incident_cannot_act():
     assert ev("flush_cache", {"reason": "x"}, i=inc(state="RESOLVED")).decision == "deny"
+
+
+def test_recurrence_ignores_fix_undone_by_someone_else():
+    now = time.time()
+    ledger = [LedgerEntry(now - 300, "INC-OLD", "set_feature_flag", "flag:new_checkout", "executed")]
+    args = {"flag": "new_checkout", "value": False, "reason": "x"}
+    # nobody touched the flag since our fix: the fix did not hold -> human
+    assert ev("set_feature_flag", args, ledger=ledger).rule == "7-recurrence"
+    # release-manager turned it back on after our fix: a new change, fix it again
+    v = POLICY.evaluate("set_feature_flag", args, inc(), ledger, False, snapshots=SNAPS, external_changes={"flag:new_checkout": now - 60})
+    assert v.decision == "allow"
