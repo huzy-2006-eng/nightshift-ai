@@ -1,0 +1,27 @@
+# --- secrets: never commit these (committed secrets disqualify) ---
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+secrets/
+
+# --- python ---
+__pycache__/
+*.py[cod]
+.venv/
+.pytest_cache/
+.ruff_cache/
+*.egg-info/
+dist/
+build/
+
+# --- runtime state (real traces are committed deliberately under traces/) ---
+run/
+*.log
+.coverage
+
+# --- editors / OS ---
+.idea/
+.vscode/
+.DS_Store

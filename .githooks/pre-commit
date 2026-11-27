@@ -1,0 +1,20 @@
+#!/usr/bin/env bash
+# Blocks any commit that contains a secret. Committed secrets disqualify an
+# Agentware submission, so this runs before every commit.
+# Enabled with:  git config core.hooksPath .githooks   (done by `make setup`)
+set -euo pipefail
+
+if git diff --cached --name-only | grep -E '(^|/)\.env($|\.)' | grep -v '\.env\.example$' >/dev/null; then
+  echo "pre-commit: refusing to commit a .env file. Keys belong in .env, which is gitignored." >&2
+  exit 1
+fi
+
+if command -v gitleaks >/dev/null 2>&1; then
+  gitleaks git --staged --redact --no-banner --exit-code 1
+elif command -v docker >/dev/null 2>&1; then
+  docker run --rm -v "$(pwd):/repo" -w /repo zricethezav/gitleaks:v8.28.0 \
+    git --staged --redact --no-banner --exit-code 1
+else
+  echo "pre-commit: gitleaks not found (install it, or install Docker). Refusing to commit unscanned." >&2
+  exit 1
+fi

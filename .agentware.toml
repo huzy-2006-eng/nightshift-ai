@@ -1,0 +1,6 @@
+[submission]
+event = "Agentware 2026"
+track = "Developer Workflow"
+name = "Nightshift"
+pitch = "An on-call first responder that handles the 3am page on its own: it investigates, applies safe fixes inside limits enforced in code, verifies them and writes the incident report, and stops to page a human before anything risky."
+license = "Apache-2.0"
