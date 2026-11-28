@@ -6,6 +6,7 @@ name: nightshift
 x-sandbox: &sandbox
   image: nightshift-sandbox:local
   build: ./sandbox
+  pull_policy: build             # our own image: always build it, never try to download it
   restart: unless-stopped
 
 services:
@@ -68,6 +69,7 @@ services:
   agent:
     image: nightshift-agent:local
     build: .
+    pull_policy: build
     command: ["nightshift", "serve"]
     # run as your own user so traces/ and reports/ stay writable and owned by you
     user: "${HOST_UID:-1000}:${HOST_GID:-1000}"
@@ -88,7 +90,8 @@ services:
     depends_on: [shopfront, controlplane, dockergate]
 
   watcher:
-    image: nightshift-agent:local
+    image: nightshift-agent:local   # built by the agent service
+    pull_policy: never
     command: ["nightshift", "watch"]
     env_file: [.env]
     environment:
@@ -103,7 +106,8 @@ services:
   #   docker compose run --rm ops nightshift break s1
   #   docker compose run --rm ops nightshift reset
   ops:
-    image: nightshift-agent:local
+    image: nightshift-agent:local   # built by the agent service
+    pull_policy: never
     profiles: ["tools"]
     user: "${HOST_UID:-1000}:${HOST_GID:-1000}"
     env_file: [.env]
