@@ -177,9 +177,22 @@ class Orchestrator:
                 report.write(self.s, self.audit, inc)
 
     # -------------------------------------------------------------- alerts
-    def open_incident_for(self, service: str) -> Incident | None:
+    def open_incident_for(self, service: str, fingerprint: str | None = None) -> Incident | None:
+        """Which incident should absorb a new alert, if any.
+
+        - An incident still being worked on (open state) absorbs every alert for
+          its service: one active incident per service, so the agent never acts on
+          the same service from two incidents at once.
+        - An incident waiting for a human absorbs only the same kind of alert
+          (same fingerprint). A different problem opens its own incident instead
+          of being silently swallowed while the approval is pending."""
         for inc in self.incidents.values():
-            if inc.alert.get("service") == service and (inc.state in OPEN_STATES or (inc.state == "ESCALATED" and any(self.approvals[a].status == "pending" for a in inc.approvals if a in self.approvals))):
+            if inc.alert.get("service") != service:
+                continue
+            if inc.state in OPEN_STATES:
+                return inc
+            waiting = inc.state == "ESCALATED" and any(self.approvals[a].status == "pending" for a in inc.approvals if a in self.approvals)
+            if waiting and (fingerprint is None or inc.alert.get("fingerprint") == fingerprint):
                 return inc
         return None
 

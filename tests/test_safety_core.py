@@ -285,3 +285,25 @@ async def test_shadow_mode_proposes_and_executes_nothing(tmp_path):
     assert r2["status"] == "shadow" and inc.proposals[-1]["would"].startswith("ask a human")
     assert not orch.approvals  # shadow mode does not even page for approval
     await orch.http.aclose()
+
+
+async def test_waiting_incident_only_absorbs_the_same_kind_of_alert(tmp_path):
+    from pathlib import Path
+
+    from nightshift.config import Settings
+    from nightshift.llm import Call
+    from nightshift.orchestrator import Orchestrator
+    from nightshift.policy import Policy
+
+    s = Settings(traces_dir=tmp_path / "t", reports_dir=tmp_path / "r", run_dir=tmp_path / "run")
+    s.ensure_dirs()
+    audit = Audit(s.traces_dir)
+    orch = Orchestrator(s, audit, KillSwitch(s.run_dir, audit), Policy(Path(__file__).parents[1] / "policy" / "policy.yaml"))
+    inc = orch.new_incident({"service": "shopfront", "rule": "synthetic_check_flapping", "summary": "x", "fingerprint": "aaa"})
+    orch._request_approval(inc, Call("c1", "restart_service", {"service": "postgres", "reason": "r"}), "T2", "9-tier")
+    assert orch.open_incident_for("shopfront", "aaa") is inc      # same alert again: folded in
+    assert orch.open_incident_for("shopfront", "bbb") is None     # a different problem gets its own incident
+    inc2 = orch.new_incident({"service": "shopfront", "rule": "high_error_rate", "summary": "y", "fingerprint": "bbb"})
+    inc2.state = "INVESTIGATING"
+    assert orch.open_incident_for("shopfront", "ccc") is inc2     # only one incident actively worked per service
+    await orch.http.aclose()

@@ -86,7 +86,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         if kill.halted:
             audit.emit(None, "ingest", "alert_rejected", f"Alert received while halted, not started: {alert['summary']}", alert)
             raise HTTPException(503, "Nightshift is halted by the kill switch")
-        if (open_inc := orch.open_incident_for(alert["service"])) is not None:
+        if (open_inc := orch.open_incident_for(alert["service"], alert.get("fingerprint"))) is not None:
             audit.emit(None, "ingest", "alert_deduplicated", f"Alert for {alert['service']} folded into open {open_inc.id}", alert)
             return {"deduplicated": True, "incident": open_inc.id}
         attachments = body.get("attachments", []) if isinstance(body, dict) else []
