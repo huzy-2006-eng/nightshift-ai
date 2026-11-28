@@ -94,6 +94,39 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         events = [json.loads(x) for x in p.read_text().splitlines()] if p.exists() else []
         return {"incident": inc.summary(), "events": events}
 
+    # ---------------------------------------------------- read-only insights
+    @app.get("/api/scorecard")
+    async def scorecard_view(include_mock: bool = False):
+        from .insights import scorecard
+
+        return scorecard(s.traces_dir, include_mock=include_mock or s.llm == "mock")
+
+    @app.get("/api/handover")
+    async def handover_view(hours: float = 12):
+        from .insights import handover
+
+        return handover(s.traces_dir, since_hours=hours, include_mock=s.llm == "mock")
+
+    @app.get("/api/metrics")
+    async def metrics_view():
+        """shopfront's live metrics, for the dashboard chart (not an agent tool)."""
+        try:
+            r = await orch.http.get(f"{s.shopfront_url}/metrics", params={"window_s": 900})
+            return r.json()
+        except Exception as e:  # the chart degrades gracefully
+            return {"series": [], "error": f"{type(e).__name__}"}
+
+    @app.get("/api/reports/{iid}")
+    async def report_view(iid: str):
+        import re
+
+        if not re.fullmatch(r"INC-[0-9]{8}-[0-9]{6}-[a-f0-9]{4}", iid):
+            raise HTTPException(400, "bad incident id")
+        p = s.reports_dir / f"{iid}.md"
+        if not p.exists():
+            raise HTTPException(404, "no report yet")
+        return {"markdown": p.read_text(encoding="utf-8")}
+
     @app.post("/api/kill")
     async def kill_now(request: Request):
         try:
