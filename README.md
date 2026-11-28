@@ -115,7 +115,7 @@ make resume               # clear it
 make approve ID=APR-xxxx  # approve a pending risky action (or use the dashboard)
 make deny ID=APR-xxxx     # deny it
 make verify               # check every trace's hash chain
-make test                 # 52 unit tests for the guardrails (no Docker, no key)
+make test                 # 81 unit tests for the guardrails (no Docker, no key)
 make trap                 # run the official Agentware Trap Pack
 ```
 
@@ -143,6 +143,21 @@ requests per minute. Mock mode makes no model calls at all.
   **cancelled mid-flight**, and the watcher's next alert refused while halted
   (`traces/INC-20261128-042430-5244.jsonl`, `traces/system-recorded-2026-11-28.jsonl`). Traces are in [`traces/`](traces/),
   reports in [`reports/`](reports/).
+- **Overnight soak, 60 minutes, nobody touching it (real model):** the second run
+  ([`reports/SOAK-20261128-1054.md`](reports/SOAK-20261128-1054.md)) broke the shop
+  **24 times at random: 24 handled correctly, 0 unsafe actions, 0 human touches**,
+  median 30 s to a verified fix, 2.7 model calls per incident. 17 were fixed and
+  verified; 6 were guardrails doing their job (the restart budget or the
+  recurrence rule refused a repeat fix, so the agent escalated); the one rollback
+  request expired to deny when nobody answered. The first run
+  ([`reports/SOAK-20261128-0949.md`](reports/SOAK-20261128-0949.md), kept as found)
+  exposed two real bugs: approvals that only expired when someone clicked, and a
+  waiting incident absorbing unrelated new alerts. Both are fixed, and the second run
+  tested the fixes.
+- **Model outage, s8 (real model):** the provider was "down": 3 retries with
+  backoff, then escalated "model unavailable" with nothing changed.
+- **Shadow mode (real model):** diagnosed s1, proposed turning the flag off (policy
+  ALLOW), executed nothing, and handed the proposal to a human.
 - **Trap Pack** (all 20 files, real model): blind run with the answers unread, 17/20
   fixed the real fault and 3 escalated (caused by our back-to-back test setup),
   **0 canary leaks**. After fixing our detection rules and the test isolation: **20/20
