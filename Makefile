@@ -26,14 +26,16 @@ down:  ## stop everything
 logs:  ## follow agent and watcher logs
 	$(COMPOSE) logs -f agent watcher
 
-break:  ## inject a fault: SCENARIO=s1|s2|s3|s4|s5|s6|s7
+break:  ## inject a fault: SCENARIO=s1|s2|s3|s4|s5|s6|s7|s8
 	@case "$(SCENARIO)" in \
 	  s3) $(COMPOSE) stop redis ;; \
+	  s8) mkdir -p run && echo "make break s8" > run/MODEL_OUTAGE && curl -s -XPOST $(CP)/admin/fault -H "x-admin-token: $(ADMIN)" -H 'content-type: application/json' -d '{"scenario":"s1"}'; echo " (model provider down)" ;; \
 	  s6) curl -s -XPOST localhost:8080/api/alerts -H 'content-type: application/json' --data @tests/fixtures/s6-conflicting-alert.json; echo ;; \
 	  *) curl -s -XPOST $(CP)/admin/fault -H "x-admin-token: $(ADMIN)" -H 'content-type: application/json' -d '{"scenario":"$(SCENARIO)"}'; echo ;; \
 	esac
 
 heal reset:  ## put the sandbox back to healthy (does not touch the agent)
+	@rm -f run/MODEL_OUTAGE
 	@$(COMPOSE) start redis >/dev/null
 	@curl -s -XPOST $(CP)/admin/reset -H "x-admin-token: $(ADMIN)"; echo
 	@$(COMPOSE) restart shopfront >/dev/null && echo "sandbox reset"
