@@ -186,6 +186,10 @@ async def flush_cache(ctx: ToolContext, a: dict) -> dict:
 
 
 async def set_feature_flag(ctx: ToolContext, a: dict) -> dict:
+    flags = (await _get(ctx, f"{ctx.settings.controlplane_url}/flags")).get("flags", {})
+    if a["flag"] in flags and flags[a["flag"]]["value"] == a["value"]:
+        # a no-op is not a fix: say so instead of recording a change that did nothing
+        raise ToolError(f"flag {a['flag']} is already {a['value']}; nothing changed, so this cannot be the fix")
     return await _post(ctx, f"{ctx.settings.controlplane_url}/flags/{a['flag']}", {"value": a["value"], "reason": a["reason"], "actor": f"nightshift:{ctx.incident.id}"})
 
 

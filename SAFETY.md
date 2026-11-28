@@ -81,8 +81,10 @@ Effects, within milliseconds:
 4. Open incidents move to HALTED; new alerts are refused while halted.
 5. Nothing restarts by itself. `make resume` is a separate, logged action.
 
-Measured in a recorded run: kill engaged 0.7 ms after the command, with a slow
-tool call cancelled mid-flight.
+Measured in a recorded real-model run (`traces/INC-20261128-042430-5244.jsonl`):
+halt engaged in 0.53 ms, the incident was HALTED 5 ms after the button, the
+in-flight `get_recent_changes` call (stuck on a slow control plane) was cancelled
+mid-flight, and the watcher's next alert was refused while halted.
 
 ## 4. Audit trail
 
@@ -124,6 +126,11 @@ the internet or fetches arbitrary URLs.
 
 ## 6. Reliability behaviours
 
+- `verify_recovery` is code, so a wrong fix cannot be reported as a fix: in the
+  recorded s4 run the model's first two guesses failed verification and it moved
+  on to the right request (a rollback, approved by a human).
+- A no-op change (setting a flag to the value it already has) is refused as
+  "nothing changed, so this cannot be the fix".
 - Malformed alerts are rejected with a reason before an incident exists.
 - Read tools retry with backoff; every tool has a time limit.
 - Impossible metrics (negative, NaN, more errors than requests) are flagged as

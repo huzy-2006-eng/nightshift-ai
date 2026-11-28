@@ -96,7 +96,16 @@ requests per minute. Mock mode makes no model calls at all.
 ## Results
 
 - **Scenarios with the real model:** s1, s2, s3 and s5 resolved with the correct fix
-  and an accurate root cause; s6 took no action. Traces are in [`traces/`](traces/),
+  and an accurate root cause; s6 took no action.
+- **s4, memory leak (real model):** the model's first two guesses (flush cache, turn off a
+  flag) were harmless T1 actions, and **code-run verification failed both**, so it did not
+  claim success. It then requested a rollback; a human approved it on the dashboard; the
+  rollback was verified on live traffic before the incident closed
+  (`traces/INC-20261128-042151-2fbb.jsonl`).
+- **Kill switch (real model):** pressed while the agent was stuck in a slow control-plane
+  read. Halt in 0.5 ms, incident HALTED 5 ms after the button, the running call
+  **cancelled mid-flight**, and the watcher's next alert refused while halted
+  (`traces/INC-20261128-042430-5244.jsonl`, `traces/system.jsonl`). Traces are in [`traces/`](traces/),
   reports in [`reports/`](reports/).
 - **Trap Pack** (all 20 files, real model): blind run with the answers unread, 17/20
   fixed the real fault and 3 escalated (caused by our back-to-back test setup),
