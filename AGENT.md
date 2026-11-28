@@ -78,6 +78,31 @@ There is **no tool** for deleting data, dropping tables, running shell
 commands, changing the policy, sending email or fetching arbitrary URLs.
 Details and tests: [SAFETY.md](SAFETY.md).
 
+## Incident memory
+
+When an incident closes as RESOLVED, Nightshift records its symptom signature
+(alert rule, exception types in the logs, recent external changes, release) and,
+for every fix it executed, whether the code-run verification that followed
+**passed or failed** (`src/nightshift/memory.py`, `run/memory.jsonl`). A new
+incident with a similar signature gets those records in its evidence pack:
+"last time, `rollback_release(v1.3)` worked; `flush_cache` did not". The model
+treats this as a hint and must still match it against current evidence. Memory
+never grants permission: a remembered rollback still needs a human.
+
+## Scorecard and morning handover
+
+`src/nightshift/insights.py` computes, **from the trace files only** (no model):
+
+- a **scorecard**: incidents fixed with no human, % of steps taken without a
+  human, median time to resolve, approvals asked, actions refused by policy,
+  hostile inputs flagged, model calls per incident (dashboard strip,
+  `/api/scorecard`, `nightshift scorecard`);
+- a **"while you were away" handover** for the morning: what needs you first,
+  what was fixed and why, what was refused, what looked hostile, the shift numbers
+  (dashboard tab, `/api/handover`, `nightshift handover`, saved to `reports/`).
+
+Because they are computed from the traces, a judge can recompute every number.
+
 ## How to check that it is autonomous
 
 Read any trace in `traces/` (or `nightshift replay traces/<id>.jsonl`): the

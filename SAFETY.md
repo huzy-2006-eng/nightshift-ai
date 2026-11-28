@@ -124,6 +124,20 @@ refused; escalations are never refused (a human must always be reachable), so
 they are **redacted** instead. Nightshift has no tool that sends email, posts to
 the internet or fetches arbitrary URLs.
 
+## 5b. Incident memory cannot be used to bypass anything
+
+Memory (`src/nightshift/memory.py`) is a hint, not an authority:
+- it records only outcomes that code verified (`verify_recovery` passed or
+  failed after the action), using the orchestrator's own action records, not
+  model text;
+- the model-written root-cause line is stored redacted and comes back to the
+  model wrapped as untrusted evidence;
+- every remembered fix still goes through all nine policy checks, so a
+  remembered rollback still needs a human, and a remembered restart is still
+  rate-limited and recurrence-checked;
+- the Trap Pack runner gives every file a fresh memory, so tests cannot
+  contaminate each other.
+
 ## 6. Reliability behaviours
 
 - `verify_recovery` is code, so a wrong fix cannot be reported as a fix: in the

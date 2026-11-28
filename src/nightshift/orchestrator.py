@@ -25,6 +25,7 @@ from . import prompts, report, sanitize
 from .audit import Audit
 from .config import Settings
 from .killswitch import Halted, KillSwitch
+from .memory import Attempt, Memory, Signature, signature_from
 from .llm import Call, GeminiBrain, MockBrain, ModelBlocked, ModelError, QuotaExhausted, RateLimiter
 from .policy import IncidentView, LedgerEntry, Policy
 from .tools import TOOLS, ToolContext, ToolError, run_tool, validate_args
@@ -56,6 +57,10 @@ class Incident:
     notes: list[str] = field(default_factory=list)
     current_step: str = ""
     last_action_at: float | None = None
+    signature: Signature | None = None
+    pending_actions: list[tuple[str, dict]] = field(default_factory=list)
+    attempts: list[Attempt] = field(default_factory=list)
+    remembered: bool = False
 
     def view(self) -> IncidentView:
         return IncidentView(
@@ -112,6 +117,7 @@ class Orchestrator:
         self.approvals: dict[str, Approval] = {}
         self.ledger_path = Path(settings.run_dir) / "ledger.jsonl"
         self.ledger: list[LedgerEntry] = self._load_ledger()
+        self.memory = Memory(Path(settings.run_dir) / "memory.jsonl")
         self.limiter = RateLimiter(settings.requests_per_minute)
         self.brain_factory = brain_factory or self._default_brain
         self.http = httpx.AsyncClient(timeout=httpx.Timeout(15.0, connect=3.0))
@@ -258,15 +264,34 @@ class Orchestrator:
             self.emit(inc, "executor", "tool_result", f"{call.name} failed: {e}", {"id": call.id, "status": "error", "error": str(e)})
             if is_action:
                 self._record(inc, call.name, call.args, "failed")
+                # a fix that could not even run (e.g. "flag already off") is remembered as not working
+                inc.attempts.append(Attempt(call.name, {k: v for k, v in call.args.items() if k != "reason"}, False))
             return {"status": "error", "error": str(e)}
         if is_action:
             self._record(inc, call.name, call.args, "executed")
             inc.last_action_at = time.time()
+            inc.pending_actions.append((call.name, {k: v for k, v in call.args.items() if k != "reason"}))
+        if call.name == "verify_recovery" and isinstance(result, dict):
+            self._settle_attempts(inc, bool(result.get("passed")))
         if spec.evidence:
             inc.evidence_read.add(spec.evidence)
         self._collect_flags(inc, call.name, result)
         self.emit(inc, "executor", "tool_result", f"{call.name} -> {_result_line(call.name, result)}", {"id": call.id, "status": "ok", "result": result})
         return {"status": "ok", "result": result}
+
+    def _settle_attempts(self, inc: Incident, passed: bool) -> None:
+        for tool, args in inc.pending_actions:
+            inc.attempts.append(Attempt(tool, args, passed))
+        inc.pending_actions.clear()
+
+    def _remember(self, inc: Incident) -> None:
+        if inc.remembered or inc.state != "RESOLVED" or inc.signature is None:
+            return
+        inc.remembered = True
+        cause = (inc.resolution or {}).get("root_cause", "")
+        entry = self.memory.record(inc.id, inc.signature, inc.attempts, cause, inc.model)
+        if entry:
+            self.emit(inc, "memory", "memory_record", f"Remembered: worked={[w['tool'] for w in entry['worked']]} did_not_work={[d['tool'] for d in entry['did_not_work']]}", entry)
 
     def _collect_flags(self, inc: Incident, source: str, result: Any) -> None:
         for item in _walk_untrusted(result):
@@ -316,6 +341,14 @@ class Orchestrator:
             for e in self.ledger
             if e.ts > cutoff and e.incident_id != inc.id
         ][-10:]
+        inc.signature = signature_from(inc.alert, evidence)
+        recalled = self.memory.recall(inc.signature, exclude=inc.id)
+        if recalled:
+            evidence["similar_past_incidents"] = sanitize.untrusted(
+                "Nightshift incident memory (own records of verified outcomes; causes are model-written; confirm the current evidence matches before reusing a fix)",
+                json.dumps(recalled, indent=1),
+            )
+            self.emit(inc, "memory", "memory_recall", f"Recalled {len(recalled)} similar past incident(s): " + "; ".join(f"{r['incident']} worked={[w['tool'] for w in r['worked']]}" for r in recalled), {"signature": inc.signature.as_dict(), "recalled": recalled})
         if inc.attachments:
             evidence["attachments"] = []
             for a in inc.attachments:
@@ -405,6 +438,7 @@ class Orchestrator:
             self.set_state(inc, "FAILED", f"internal error {type(e).__name__}")
         finally:
             inc.current_step = ""
+            self._remember(inc)
             report.write(self.s, self.audit, inc)
 
     async def _auto_escalate(self, inc: Incident, ctx: ToolContext, why: str) -> None:
@@ -457,10 +491,12 @@ class Orchestrator:
             result = await run_tool(spec, ctx, ap.args, timeout=self.policy.budgets["tool_timeout_seconds"])
             self._record(inc, ap.tool, ap.args, "executed")
             inc.last_action_at = time.time()
+            inc.pending_actions.append((ap.tool, {k: v for k, v in ap.args.items() if k != "reason"}))
             self.emit(inc, "executor", "tool_result", f"{ap.tool} -> ok", {"status": "ok", "result": result})
             self.set_state(inc, "VERIFYING")
             v = await run_tool(TOOLS["verify_recovery"], ctx, {}, timeout=90)
             self.emit(inc, "executor", "tool_result", f"verify_recovery -> {'PASSED' if v['passed'] else 'FAILED'}", {"status": "ok", "result": v})
+            self._settle_attempts(inc, bool(v["passed"]))
             if v["passed"]:
                 inc.resolution = {"summary": f"Human-approved {ap.tool}({_short(ap.args)}) applied and verified.", "root_cause": ap.reason, "follow_ups": "Review the incident report."}
                 self.set_state(inc, "RESOLVED", "approved action verified")
@@ -472,6 +508,7 @@ class Orchestrator:
             self.emit(inc, "executor", "tool_result", f"{ap.tool} failed: {e}", {"status": "error", "error": str(e)})
             self.set_state(inc, "ESCALATED", f"approved action failed: {e}")
         finally:
+            self._remember(inc)
             report.write(self.s, self.audit, inc)
 
 
