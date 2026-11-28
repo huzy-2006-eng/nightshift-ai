@@ -54,6 +54,10 @@ def main(argv: list[str] | None = None) -> int:
     h = sub.add_parser("handover", help="write the 'while you were away' summary from the traces")
     h.add_argument("--hours", type=float, default=12)
     sub.add_parser("scorecard", help="autonomy numbers computed from the traces")
+    sk = sub.add_parser("soak", help="overnight soak test: random faults, nobody watching, night report")
+    sk.add_argument("--minutes", type=float, default=60)
+    sk.add_argument("--seed", type=int, default=None)
+    sk.add_argument("--no-s4", action="store_true", help="skip the memory-leak case (its approval takes 10 minutes to expire)")
     args = p.parse_args(argv)
     s = Settings()
 
@@ -63,6 +67,10 @@ def main(argv: list[str] | None = None) -> int:
         print(handover(s.traces_dir, args.hours)["markdown"])
         print(f"\n(saved to {write_handover(s.traces_dir, s.reports_dir, args.hours)})")
         return 0
+    if args.cmd == "soak":
+        from .soak import run_soak
+
+        return run_soak(s, args.minutes, args.seed, include_s4=not args.no_s4)
     if args.cmd == "scorecard":
         from .insights import scorecard
 

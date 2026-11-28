@@ -453,6 +453,25 @@ class Orchestrator:
         self.set_state(inc, "ESCALATED", why)
 
     # ------------------------------------------------------------ approvals
+    def expire_approvals(self, now: float | None = None) -> int:
+        """Approvals nobody answered expire on time, and expiry means deny.
+        Called every few seconds by the server, so a request at 3am cannot sit
+        pending forever (and swallow later alerts) just because nobody clicked."""
+        now = now or time.time()
+        n = 0
+        for ap in self.approvals.values():
+            if ap.status == "pending" and now > ap.expires_at:
+                ap.status = "expired"
+                n += 1
+                inc = self.incidents.get(ap.incident_id)
+                self.emit(inc, "policy", "approval_decision", f"Approval {ap.id} for {ap.tool}({_short(ap.args)}) EXPIRED after {int(ap.expires_at - ap.created_at)}s with no answer: default is deny, nothing was done", {"approval": ap.id, "decision": "expired", "default": "deny"})
+                if inc is not None:
+                    inc.notes.append(f"{ap.tool} approval expired unanswered (deny)")
+                    if inc.escalation is not None:
+                        inc.escalation = {**inc.escalation, "outcome": f"approval {ap.id} expired unanswered; nothing risky was done"}
+                    report.write(self.s, self.audit, inc)
+        return n
+
     async def decide(self, approval_id: str, approve: bool, who: str) -> dict:
         ap = self.approvals.get(approval_id)
         if ap is None:

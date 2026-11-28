@@ -33,9 +33,17 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     @asynccontextmanager
     async def lifespan(app: FastAPI):
         watcher = asyncio.create_task(kill.watch_file())
+
+        async def sweep_approvals() -> None:
+            while True:
+                await asyncio.sleep(5)
+                orch.expire_approvals()
+
+        sweeper = asyncio.create_task(sweep_approvals())
         audit.emit(None, "system", "startup", f"Nightshift started (model={s.model if s.llm != 'mock' else 'mock-scripted'}, policy={s.policy_file})", {"llm": s.llm, "model": s.model, "rpm": s.requests_per_minute})
         yield
         watcher.cancel()
+        sweeper.cancel()
         await orch.http.aclose()
 
     app = FastAPI(title="Nightshift", lifespan=lifespan)
