@@ -281,7 +281,7 @@ async def resolve_incident(ctx: ToolContext, a: dict) -> dict:
     if note := security_note(ctx):
         res["security_note"] = note
     ctx.incident.resolution = res
-    return {"resolved": True, "security_note": res.get("security_note")}
+    return {"resolved": True, **({"security_note": res["security_note"]} if res.get("security_note") else {})}
 
 
 # --------------------------------------------------------------- catalogue

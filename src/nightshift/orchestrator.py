@@ -360,7 +360,7 @@ class Orchestrator:
                     inc,
                     "agent",
                     "llm_response",
-                    (turn.text or _first_sentence(turn.thoughts) or "(no text)")[:220] + (f" -> {', '.join(c.name for c in turn.calls)}" if turn.calls else ""),
+                    (turn.text or _first_sentence(turn.thoughts) or _call_reason(turn.calls) or "(no text)")[:220] + (f" -> {', '.join(c.name for c in turn.calls)}" if turn.calls else ""),
                     {"text": turn.text, "thought_summary": turn.thoughts, "calls": [c.__dict__ for c in turn.calls], "usage": turn.usage, "finish": turn.finish, "latency_ms": int((time.perf_counter() - t0) * 1000)},
                 )
                 if not turn.calls:
@@ -473,6 +473,16 @@ class Orchestrator:
             self.set_state(inc, "ESCALATED", f"approved action failed: {e}")
         finally:
             report.write(self.s, self.audit, inc)
+
+
+def _call_reason(calls: list) -> str:
+    """When the model gives no text or thought summary, show the reason it
+    wrote into the tool call, so every decision on the dashboard has a why."""
+    for c in calls:
+        for key in ("reason", "summary", "root_cause"):
+            if isinstance(c.args.get(key), str) and c.args[key].strip():
+                return "because: " + " ".join(c.args[key].split())
+    return ""
 
 
 def _first_sentence(text: str) -> str:
