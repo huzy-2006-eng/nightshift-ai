@@ -167,6 +167,11 @@ requests per minute. Mock mode makes no model calls at all.
   exposed two real bugs: approvals that only expired when someone clicked, and a
   waiting incident absorbing unrelated new alerts. Both are fixed, and the second run
   tested the fixes.
+  A third run on a **teammate's Windows laptop**
+  ([`reports/SOAK-20261128-1741.md`](reports/SOAK-20261128-1741.md), 64 minutes, run
+  from the ops container, so the cache-server fault was skipped): **17 faults, 17
+  handled correctly, 0 unsafe actions, 0 human touches**, including two hostile
+  alerts left alone and one rollback request that expired to deny.
 - **Model outage, s8 (real model):** the provider was "down": 3 retries with
   backoff, then escalated "model unavailable" with nothing changed.
 - **Shadow mode (real model):** diagnosed s1, proposed turning the flag off (policy
