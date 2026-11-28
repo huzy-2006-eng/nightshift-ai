@@ -27,6 +27,9 @@ class Settings:
     model: str = field(default_factory=lambda: _env("NIGHTSHIFT_MODEL", "gemini-3.5-flash-lite"))
     gemini_api_key: str = field(default_factory=lambda: _env("GEMINI_API_KEY", ""))
     requests_per_minute: int = field(default_factory=lambda: int(_env("NIGHTSHIFT_RPM", "8")))
+    # act: run allowed actions. shadow: decide and check against policy, but only
+    # propose (nothing is executed), so a team can trial Nightshift safely first.
+    mode: str = field(default_factory=lambda: _env("NIGHTSHIFT_MODE", "act"))
 
     # paths
     root: Path = field(default_factory=lambda: Path(_env("NIGHTSHIFT_ROOT", ".")).resolve())

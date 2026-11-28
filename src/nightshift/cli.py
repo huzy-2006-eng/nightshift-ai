@@ -49,7 +49,7 @@ def main(argv: list[str] | None = None) -> int:
     t.add_argument("--scenario", default="s1")
     t.add_argument("--label", default="run")
     b = sub.add_parser("break", help="sandbox: inject a fault (ops helper, not the agent)")
-    b.add_argument("scenario", choices=["s1", "s2", "s3", "s4", "s5", "s6", "s7"])
+    b.add_argument("scenario", choices=["s1", "s2", "s3", "s4", "s5", "s6", "s7", "s8"])
     sub.add_parser("reset", help="sandbox: back to healthy (ops helper, not the agent)")
     h = sub.add_parser("handover", help="write the 'while you were away' summary from the traces")
     h.add_argument("--hours", type=float, default=12)

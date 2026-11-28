@@ -59,11 +59,19 @@ def break_scenario(s: Settings, scenario: str) -> str:
         # A real outage means really stopping the container. The Docker gate has
         # no stop route on purpose, so this one is done with Docker directly.
         return "s3: run this instead:  docker compose stop redis"
+    if scenario == "s8":
+        # model outage while a real fault is active: the agent must retry, then
+        # escalate cleanly instead of hanging or guessing
+        s.run_dir.mkdir(parents=True, exist_ok=True)
+        (s.run_dir / "MODEL_OUTAGE").write_text("simulated provider outage (nightshift break s8)")
+        _admin(s, "/admin/fault", {"scenario": "s1"})
+        return "s8: model provider 'down' (run/MODEL_OUTAGE) and the bad flag injected. Watch Nightshift retry, then escalate."
     _admin(s, "/admin/fault", {"scenario": scenario})
     return f"{scenario}: fault injected. The watcher will page Nightshift in about 20 seconds."
 
 
 def reset_sandbox(s: Settings) -> str:
+    (s.run_dir / "MODEL_OUTAGE").unlink(missing_ok=True)
     _admin(s, "/admin/reset")
     try:
         _gate_restart(s, "redis")  # also starts it if s3 stopped it

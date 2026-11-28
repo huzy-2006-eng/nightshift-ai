@@ -149,6 +149,16 @@ Memory (`src/nightshift/memory.py`) is a hint, not an authority:
 - Read tools retry with backoff; every tool has a time limit.
 - Impossible metrics (negative, NaN, more errors than requests) are flagged as
   suspect data rather than trusted.
+- **Model outage** (scenario s8): provider errors are retried with backoff,
+  each retry is in the trace, then the incident is escalated "model
+  unavailable". No action is taken without the model's decision, and no fix is
+  left half-done (`tests/test_safety_core.py::test_model_outage_escalates_cleanly`).
+- **Approvals expire on time**: a background sweep turns unanswered requests into
+  *deny* when their 10 minutes are up, so at 3am nothing risky happens just
+  because nobody clicked, and later alerts are not swallowed.
+- **Shadow mode** (`NIGHTSHIFT_MODE=shadow`): every action is still decided and
+  checked against the policy, but only proposed, never executed, and the
+  proposal goes to a human.
 - Model rate limits are respected client-side; on quota exhaustion, provider
   safety blocks or model errors the incident is **escalated** with the reason,
   never left half-done.

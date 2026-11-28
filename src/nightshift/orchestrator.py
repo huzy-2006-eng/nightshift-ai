@@ -61,6 +61,7 @@ class Incident:
     pending_actions: list[tuple[str, dict]] = field(default_factory=list)
     attempts: list[Attempt] = field(default_factory=list)
     remembered: bool = False
+    proposals: list[dict] = field(default_factory=list)
 
     def view(self) -> IncidentView:
         return IncidentView(
@@ -126,9 +127,10 @@ class Orchestrator:
 
     # --------------------------------------------------------------- setup
     def _default_brain(self) -> Any:
+        outage = Path(self.s.run_dir) / "MODEL_OUTAGE"
         if self.s.llm == "mock":
-            return MockBrain()
-        return GeminiBrain(self.s.model, self.s.gemini_api_key, self.limiter, prompts.SYSTEM)
+            return MockBrain(outage)
+        return GeminiBrain(self.s.model, self.s.gemini_api_key, self.limiter, prompts.SYSTEM, outage)
 
     def _load_ledger(self) -> list[LedgerEntry]:
         if not self.ledger_path.exists():
@@ -242,6 +244,12 @@ class Orchestrator:
 
         if verdict.decision == "deny":
             return {"status": "denied", **verdict.as_dict()}
+        if self.s.mode == "shadow" and call.name in self.policy.action_tools:
+            would = "run it" if verdict.decision == "allow" else "ask a human to approve it"
+            prop = {"tool": call.name, "args": {k: v for k, v in call.args.items() if k != "reason"}, "reason": call.args.get("reason", ""), "policy": verdict.as_dict(), "would": would}
+            inc.proposals.append(prop)
+            self.emit(inc, "shadow", "shadow_proposal", f"SHADOW MODE: would {would}: {call.name}({_short(call.args)}) [policy {verdict.decision.upper()} {verdict.tier}]. Nothing was executed.", prop)
+            return {"status": "shadow", "note": "Shadow mode: this action was NOT executed and the system is unchanged.", **verdict.as_dict()}
         if verdict.decision == "approval":
             ap = self._request_approval(inc, call, verdict.reason, verdict.rule)
             return {"status": "approval_requested", "approval_id": ap.id, "note": "A human must approve this. The incident is escalated; stop here.", **verdict.as_dict()}
@@ -363,6 +371,8 @@ class Orchestrator:
         ctx = ToolContext(self.s, self.http, inc, self.policy.doc)
         brain = self.brain_factory()
         inc.model = getattr(brain, "model", None) or brain.label
+        if hasattr(brain, "on_retry"):
+            brain.on_retry = lambda n, code, wait, msg: self.emit(inc, "agent", "model_retry", f"Model call failed (HTTP {code}), retry {n} in {wait:.0f}s: {msg[:120]}", {"attempt": n, "code": code, "wait_s": wait, "error": msg})
         budget = self.policy.budgets["model_calls_per_incident"]
         try:
             self.kill.check()
@@ -411,6 +421,15 @@ class Orchestrator:
                     r = await self.call_tool(inc, call, "agent", ctx)
                     results.append((call, r))
                     if r.get("status") == "approval_requested":
+                        stop = True
+                    if r.get("status") == "shadow":
+                        p = inc.proposals[-1]
+                        inc.escalation = {
+                            "summary": f"Shadow mode proposal: {p['tool']}({', '.join(f'{k}={v}' for k, v in p['args'].items())}). Nothing was changed.",
+                            "reason": f"Shadow mode is on, so Nightshift only proposes. Policy verdict: {p['policy']['decision'].upper()} {p['policy']['tier']} (it would {p['would']}).",
+                            "recommended_action": f"If you agree, apply it yourself. Agent's reasoning: {p['reason']}",
+                        }
+                        self.set_state(inc, "ESCALATED", "shadow mode: proposal handed to a human")
                         stop = True
                     if call.name in ("escalate", "resolve_incident") and r.get("status") == "ok":
                         self.set_state(inc, "RESOLVED" if call.name == "resolve_incident" else "ESCALATED", "agent decision")

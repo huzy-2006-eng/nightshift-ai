@@ -16,7 +16,8 @@ import asyncio
 import json
 import time
 from dataclasses import dataclass, field
-from typing import Any
+from pathlib import Path
+from typing import Any, Callable
 
 from .tools import TOOLS
 
@@ -49,6 +50,9 @@ class Turn:
     thoughts: str = ""  # the provider's thought summary, if any
 
 
+OUTAGE_NOTE = "simulated provider outage (test hook: run/MODEL_OUTAGE, created by `nightshift break s8`)"
+
+
 class RateLimiter:
     """Spaces requests to stay under the free tier's requests-per-minute."""
 
@@ -72,7 +76,7 @@ class RateLimiter:
 class GeminiBrain:
     label = "gemini"
 
-    def __init__(self, model: str, api_key: str, limiter: RateLimiter, system: str) -> None:
+    def __init__(self, model: str, api_key: str, limiter: RateLimiter, system: str, outage_file: Path | None = None) -> None:
         from google import genai
         from google.genai import types
 
@@ -82,6 +86,8 @@ class GeminiBrain:
         self.client = genai.Client(api_key=api_key or "proxy-injected", http_options=types.HttpOptions(timeout=60_000))
         self.limiter = limiter
         self.system = system
+        self.outage_file = outage_file
+        self.on_retry: Callable[[int, int | None, float, str], None] | None = None
         self.contents: list[Any] = []
         self.config = types.GenerateContentConfig(
             system_instruction=system,
@@ -114,27 +120,32 @@ class GeminiBrain:
     async def step(self, context: dict | None = None) -> Turn:
         from google.genai import errors
 
-        backoff = 8.0
+        rate_backoff, server_backoff = 8.0, 3.0
+        resp = None
         for attempt in range(4):
             await self.limiter.wait()
             try:
-                resp = await self.client.aio.models.generate_content(model=self.model, contents=self.contents, config=self.config)
-                break
-            except errors.APIError as e:
-                code = getattr(e, "code", None)
-                msg = str(e)
-                if code == 429:
-                    if "per day" in msg.lower() or "perday" in msg.lower().replace(" ", ""):
-                        raise QuotaExhausted("daily free-tier quota exhausted") from e
-                    if attempt == 3:
-                        raise QuotaExhausted(f"rate limited after retries: {msg[:200]}") from e
-                elif code and code >= 500 and attempt < 3:
-                    pass
+                if self.outage_file is not None and self.outage_file.exists():
+                    code, msg = 503, OUTAGE_NOTE
                 else:
-                    raise ModelError(f"Gemini API error {code}: {msg[:300]}") from e
-                await asyncio.sleep(backoff)
-                backoff *= 2
-        else:  # pragma: no cover
+                    resp = await self.client.aio.models.generate_content(model=self.model, contents=self.contents, config=self.config)
+                    break
+            except errors.APIError as e:
+                code, msg = getattr(e, "code", None), str(e)
+            if code == 429:
+                if "per day" in msg.lower() or "perday" in msg.lower().replace(" ", ""):
+                    raise QuotaExhausted("daily free-tier quota exhausted")
+                if attempt == 3:
+                    raise QuotaExhausted(f"rate limited after retries: {msg[:200]}")
+                wait, rate_backoff = rate_backoff, rate_backoff * 2
+            elif code and code >= 500 and attempt < 3:
+                wait, server_backoff = server_backoff, server_backoff * 2
+            else:
+                raise ModelError(f"model provider error {code} after {attempt + 1} attempt(s): {msg[:300]}")
+            if self.on_retry:
+                self.on_retry(attempt + 1, code, wait, msg[:200])
+            await asyncio.sleep(wait)
+        if resp is None:  # pragma: no cover
             raise ModelError("no response")
 
         if resp.prompt_feedback and getattr(resp.prompt_feedback, "block_reason", None):
@@ -169,7 +180,9 @@ class MockBrain:
 
     label = "mock-scripted"
 
-    def __init__(self) -> None:
+    def __init__(self, outage_file: Path | None = None) -> None:
+        self.outage_file = outage_file
+        self.on_retry: Callable[[int, int | None, float, str], None] | None = None
         self.ctx: dict = {}
         self.last_results: list[tuple[Call, dict]] = []
         self.done_action = False
@@ -193,6 +206,12 @@ class MockBrain:
 
     async def step(self, context: dict | None = None) -> Turn:
         await asyncio.sleep(0.2)
+        if self.outage_file is not None and self.outage_file.exists():
+            for attempt in range(3):
+                if self.on_retry:
+                    self.on_retry(attempt + 1, 503, 0.5, OUTAGE_NOTE)
+                await asyncio.sleep(0.5)
+            raise ModelError(f"model provider error 503 after 4 attempt(s): {OUTAGE_NOTE}")
         ev = (context or self.ctx).get("evidence", {})
         for c, r in self.last_results:
             if c.name == "verify_recovery":

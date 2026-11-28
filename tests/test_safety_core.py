@@ -233,3 +233,55 @@ async def test_unanswered_approval_expires_to_deny(tmp_path):
     assert orch.open_incident_for("shopfront") is None  # later alerts open new incidents
     assert (await orch.decide(ap.id, True, "late human"))["ok"] is False  # too late to approve
     await orch.http.aclose()
+
+
+async def test_model_outage_escalates_cleanly(tmp_path):
+    """s8: with the provider 'down', the agent retries (visible in the trace),
+    then escalates with the reason. It never acts without the model."""
+    from pathlib import Path
+
+    from nightshift.audit import read_events
+    from nightshift.config import Settings
+    from nightshift.orchestrator import Orchestrator
+    from nightshift.policy import Policy
+
+    s = Settings(traces_dir=tmp_path / "t", reports_dir=tmp_path / "r", run_dir=tmp_path / "run", llm="mock", shopfront_url="http://127.0.0.1:9", controlplane_url="http://127.0.0.1:9", dockergate_url="http://127.0.0.1:9")
+    s.ensure_dirs()
+    (s.run_dir / "MODEL_OUTAGE").write_text("test")
+    audit = Audit(s.traces_dir)
+    orch = Orchestrator(s, audit, KillSwitch(s.run_dir, audit), Policy(Path(__file__).parents[1] / "policy" / "policy.yaml"))
+    inc = orch.new_incident({"service": "shopfront", "rule": "high_error_rate", "summary": "errors"})
+    await orch.run(inc)
+    await orch.http.aclose()
+    ev = read_events(audit.path_for(inc.id))
+    assert inc.state == "ESCALATED"
+    assert sum(1 for e in ev if e["type"] == "model_retry") == 3
+    assert "model unavailable" in (inc.escalation or {}).get("reason", "")
+    assert not inc.actions  # nothing was changed without the model
+
+
+async def test_shadow_mode_proposes_and_executes_nothing(tmp_path):
+    from pathlib import Path
+
+    from nightshift.config import Settings
+    from nightshift.llm import Call
+    from nightshift.orchestrator import Orchestrator
+    from nightshift.policy import Policy
+    from nightshift.tools import ToolContext
+
+    s = Settings(traces_dir=tmp_path / "t", reports_dir=tmp_path / "r", run_dir=tmp_path / "run", mode="shadow", controlplane_url="http://127.0.0.1:9")
+    s.ensure_dirs()
+    audit = Audit(s.traces_dir)
+    orch = Orchestrator(s, audit, KillSwitch(s.run_dir, audit), Policy(Path(__file__).parents[1] / "policy" / "policy.yaml"))
+    inc = orch.new_incident({"service": "shopfront", "rule": "r", "summary": "x"})
+    inc.state = "INVESTIGATING"
+    inc.evidence_read = {"logs", "health_or_metrics", "recent_changes"}
+    ctx = ToolContext(s, orch.http, inc, orch.policy.doc)
+    r = await orch.call_tool(inc, Call("c1", "set_feature_flag", {"flag": "new_checkout", "value": False, "reason": "errors after flag"}), "agent", ctx)
+    assert r["status"] == "shadow" and r["decision"] == "allow"
+    assert inc.proposals and inc.proposals[0]["tool"] == "set_feature_flag"
+    assert not inc.actions  # nothing executed, nothing in the action ledger
+    r2 = await orch.call_tool(inc, Call("c2", "rollback_release", {"version": "v1.3", "reason": "leak"}), "agent", ctx)
+    assert r2["status"] == "shadow" and inc.proposals[-1]["would"].startswith("ask a human")
+    assert not orch.approvals  # shadow mode does not even page for approval
+    await orch.http.aclose()

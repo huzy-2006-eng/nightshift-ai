@@ -110,7 +110,7 @@
   .chip { display:inline-block; font-size:10.5px; font-weight:800; padding:1px 8px; border-radius:6px; background:#1a2242; color:var(--muted); letter-spacing:.3px; }
   .a-agent { color:#d6dcff; background:#28336a; } .a-policy { color:#e4d4ff; background:#3a2a6e; }
   .a-human, .a-human-approved { color:#fff; background:#8a2c66; } .a-killswitch { color:#fff; background:#9c2238; }
-  .a-sanitizer { color:var(--warn); background:#3a2d10; } .a-executor { color:var(--ok); background:#0f3326; } .a-memory { color:var(--cyan); background:#0f3038; }
+  .a-sanitizer { color:var(--warn); background:#3a2d10; } .a-executor { color:var(--ok); background:#0f3326; } .a-memory { color:var(--cyan); background:#0f3038; } .a-shadow { color:#1d1400; background:var(--warn); }
   .badge { font-size:10.5px; font-weight:900; padding:1px 7px; border-radius:6px; margin-right:6px; letter-spacing:.4px; }
   .b-allow { background:#0f3326; color:var(--ok); } .b-deny { background:#3a1018; color:var(--bad); } .b-approval { background:#3a2d10; color:var(--warn); }
   .ev.halt .m, .ev.error .m { color:var(--bad); font-weight:800; }
@@ -156,6 +156,7 @@
 <header>
   <div class="logo"><div class="moon"></div>NIGHTSHIFT</div>
   <span id="mood" class="pill">OWNER ASLEEP · NIGHTSHIFT ON CALL</span>
+  <span id="shadow" class="pill hidden" style="color:#1d1400;background:var(--warn);border-color:var(--warn)" title="Nightshift decides and checks every action against policy, but executes nothing">👁 SHADOW MODE · proposing only</span>
   <span id="model" class="pill">model …</span>
   <span id="calls" class="pill">model calls 0</span>
   <span class="pill" title="Every action passes a deterministic policy check in code before it runs">🛡 policy enforced in code</span>
@@ -382,6 +383,7 @@ function kaboom() {
 async function refresh() {
   try { state = await (await fetch("/api/state")).json(); } catch (e) { return; }
   $("model").textContent = "model " + state.model;
+  $("shadow").classList.toggle("hidden", state.mode !== "shadow");
   $("calls").textContent = `model calls ${state.model_calls_total} · ≤${state.rpm}/min · free tier`;
   const pend = state.approvals.filter(a => a.status === "pending");
   const mood = $("mood");
@@ -483,6 +485,8 @@ function mindLine(e) {
   if (e.type === "llm_response") return "› " + (d.text || (d.thought_summary ? d.thought_summary.split(/(?<=\.)\s/)[0] : "") || e.summary.replace(/^because:\s*/, "")).slice(0, 320);
   if (e.type === "policy_verdict" && d.decision !== "allow") return `› policy ${String(d.decision).toUpperCase()}: ${d.reason}`;
   if (e.type === "memory_recall") return "› memory: " + e.summary;
+  if (e.type === "shadow_proposal") return "› " + e.summary;
+  if (e.type === "model_retry") return "› ⚠ " + e.summary;
   if (e.type === "injection_flag") return "› ⚠ hostile-looking input: " + e.summary;
   if (e.type === "alert") return "› paged: " + e.summary.replace(/^Alert:\s*/, "");
   if (e.type === "halt") return "› KILL SWITCH. Stopping everything.";

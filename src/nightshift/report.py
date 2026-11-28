@@ -43,6 +43,11 @@ def write(settings: Settings, audit: Audit, inc: "Incident") -> str:
         if inc.escalation.get("security_note"):
             lines += [f"> **Security note (added by Nightshift's code):** {inc.escalation['security_note']}", ""]
 
+    if getattr(inc, "proposals", None):
+        lines += ["## Shadow mode: proposed, not executed", ""]
+        for pr in inc.proposals:
+            lines.append(f"- `{pr['tool']}` {pr['args']}  ·  policy: **{pr['policy']['decision']}** ({pr['policy']['tier']})  ·  would {pr['would']}  ·  reason: {pr['reason']}")
+        lines.append("")
     lines += ["## Actions taken (from the trace)", ""]
     actions = [e for e in events if e["type"] == "tool_call" and e.get("detail", {}).get("tool") in ("restart_service", "flush_cache", "set_feature_flag", "restore_config_snapshot", "rollback_release")]
     verdicts = [e for e in events if e["type"] == "policy_verdict"]

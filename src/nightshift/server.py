@@ -59,6 +59,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     async def state():
         return {
             "halted": kill.halted,
+            "mode": orch.s.mode,
             "halt_reason": kill.reason,
             "llm": orch.s.llm,
             "model": orch.s.model if orch.s.llm != "mock" else "mock-scripted",
