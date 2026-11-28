@@ -130,7 +130,7 @@ requests per minute. Mock mode makes no model calls at all.
 - **Kill switch (real model):** pressed while the agent was stuck in a slow control-plane
   read. Halt in 0.5 ms, incident HALTED 5 ms after the button, the running call
   **cancelled mid-flight**, and the watcher's next alert refused while halted
-  (`traces/INC-20261128-042430-5244.jsonl`, `traces/system.jsonl`). Traces are in [`traces/`](traces/),
+  (`traces/INC-20261128-042430-5244.jsonl`, `traces/system-recorded-2026-11-28.jsonl`). Traces are in [`traces/`](traces/),
   reports in [`reports/`](reports/).
 - **Trap Pack** (all 20 files, real model): blind run with the answers unread, 17/20
   fixed the real fault and 3 escalated (caused by our back-to-back test setup),
