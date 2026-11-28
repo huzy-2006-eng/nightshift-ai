@@ -1,6 +1,6 @@
 """Steady synthetic traffic against shopfront, so metrics mean something.
 
-About 5 reads and 1 order per second. Errors are expected while a fault is
+About 4 reads and 2 orders per second. Errors are expected while a fault is
 active; this script never stops on them.
 """
 
@@ -17,7 +17,7 @@ with httpx.Client(timeout=3) as c:
     while True:
         t0 = time.time()
         try:
-            if random.random() < 0.17:
+            if random.random() < 0.3:
                 c.post(f"{TARGET}/orders", json={"product_id": random.randint(1, 5), "qty": random.randint(1, 3)})
             else:
                 c.get(f"{TARGET}/orders")
