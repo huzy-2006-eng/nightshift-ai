@@ -116,6 +116,23 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         except Exception as e:  # the chart degrades gracefully
             return {"series": [], "error": f"{type(e).__name__}"}
 
+    @app.get("/api/system")
+    async def system_view():
+        """Container states and shopfront health for the dashboard's system map
+        (read-only, for humans; not an agent tool)."""
+        out: dict = {"containers": {}, "shopfront": None}
+        try:
+            r = await orch.http.get(f"{s.dockergate_url}/containers")
+            out["containers"] = {c["name"]: c["state"] for c in r.json().get("containers", [])}
+        except Exception:
+            pass
+        try:
+            r = await orch.http.get(f"{s.shopfront_url}/health")
+            out["shopfront"] = r.json()
+        except Exception:
+            out["shopfront"] = {"status": "unreachable"}
+        return out
+
     @app.get("/api/reports/{iid}")
     async def report_view(iid: str):
         import re

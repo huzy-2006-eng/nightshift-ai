@@ -14,7 +14,7 @@ Agentware 2026 · **Developer Workflow** track · Apache-2.0
 | When it stops | Risky actions (rollback, database restart, turning features on) need approval; repeated fixes that did not hold, conflicting or impossible evidence, and exhausted budgets are escalated |
 | Model | Gemini 3.5 Flash-Lite, **free tier**: a test run costs ₹0 / $0 |
 | Safety | Policy engine in code (9 checks), a Docker gate with 4 allowed operations, kill switch, live dashboard, hash-chained audit trail. See [SAFETY.md](SAFETY.md) |
-| Also | Live dashboard with a state-machine stepper and error-rate chart; **incident memory** (what worked last time for the same symptoms); an **autonomy scorecard** and a **"while you were away" morning handover**, both computed from the traces with no model |
+| Also | **Mission-control dashboard**: a live system map where every real event animates along its real path (alert, tool call, policy allow/deny/approval, fix to the exact container), live service health, streaming reasoning, a kill-switch shockwave, approval cards with a countdown, a state-machine stepper and an error-rate chart; **incident memory** (what worked last time for the same symptoms); an **autonomy scorecard** and a **"while you were away" morning handover**, both computed from the traces with no model |
 | Architecture | [AGENT.md](AGENT.md) |
 | Demo video | _link added at submission_ |
 
