@@ -1,0 +1,5 @@
+# Keep Unix line endings on every platform (Windows checkouts included), so
+# shell scripts, Dockerfiles and the git hook run unchanged inside containers.
+* text=auto eol=lf
+*.png binary
+*.jpg binary

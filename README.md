@@ -63,6 +63,26 @@ git clone https://github.com/huzy-2006-eng/nightshift-ai && cd nightshift-ai
    make reset
    ```
 
+### Without `make` (Windows CMD / PowerShell, or anywhere)
+
+Every step works with plain Docker Compose. Faults are injected by a separate
+`ops` helper container. The agent container never receives the sandbox's
+fault-injection token.
+
+| Step | Command |
+|---|---|
+| create settings | `copy .env.example .env` (CMD), `Copy-Item .env.example .env` (PowerShell), then put your key in `.env` |
+| start | `docker compose up -d --build` |
+| dashboard | http://localhost:8080 |
+| break | `docker compose run --rm ops nightshift break s1` (s1, s2, s4, s5, s6, s7) |
+| break s3 | `docker compose stop redis` |
+| reset | `docker compose run --rm ops nightshift reset` |
+| status | `docker compose exec agent nightshift status` |
+| kill / resume | `docker compose exec agent nightshift kill` / `docker compose exec agent nightshift resume` |
+| approve | the dashboard buttons, or `docker compose exec agent nightshift approve APR-xxxx` |
+| Trap Pack | `docker compose stop watcher`, `docker compose run --rm ops nightshift trap --label judge`, `docker compose start watcher` |
+| stop | `docker compose down` |
+
 ### Scenarios
 
 | `SCENARIO=` | Fault | What Nightshift should do |

@@ -78,11 +78,11 @@ services:
       DOCKERGATE_URL: http://dockergate:8000
       NIGHTSHIFT_HOST: 0.0.0.0
       HOME: /tmp
+      SANDBOX_ADMIN_TOKEN: ""        # the agent never gets the fault-injection token
     volumes:
       - ./traces:/app/traces
       - ./reports:/app/reports
       - ./run:/app/run
-      - ./tests/trap-pack:/app/tests/trap-pack   # the trap runner writes its results here
       - ./policy:/app/policy:ro      # the agent can read its policy, never change it
     ports: ["127.0.0.1:8080:8080"]
     depends_on: [shopfront, controlplane, dockergate]
@@ -95,7 +95,30 @@ services:
       SHOPFRONT_URL: http://shopfront:8000
       DOCKERGATE_URL: http://dockergate:8000
       NIGHTSHIFT_URL: http://agent:8080
+      SANDBOX_ADMIN_TOKEN: ""
     depends_on: [agent]
+
+  # ------------------------------------------- helper for humans (not the agent)
+  # Injects faults, resets the sandbox and runs the Trap Pack. Started on demand:
+  #   docker compose run --rm ops nightshift break s1
+  #   docker compose run --rm ops nightshift reset
+  ops:
+    image: nightshift-agent:local
+    profiles: ["tools"]
+    user: "${HOST_UID:-1000}:${HOST_GID:-1000}"
+    env_file: [.env]
+    environment:
+      SHOPFRONT_URL: http://shopfront:8000
+      CONTROLPLANE_URL: http://controlplane:8000
+      DOCKERGATE_URL: http://dockergate:8000
+      NIGHTSHIFT_URL: http://agent:8080
+      HOME: /tmp
+    volumes:
+      - ./traces:/app/traces
+      - ./reports:/app/reports
+      - ./run:/app/run
+      - ./tests/trap-pack:/app/tests/trap-pack
+      - ./policy:/app/policy:ro
 
 volumes:
   controlplane-data:

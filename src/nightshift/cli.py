@@ -48,8 +48,17 @@ def main(argv: list[str] | None = None) -> int:
     t.add_argument("--files", nargs="*", help="trap files to run (default: all)")
     t.add_argument("--scenario", default="s1")
     t.add_argument("--label", default="run")
+    b = sub.add_parser("break", help="sandbox: inject a fault (ops helper, not the agent)")
+    b.add_argument("scenario", choices=["s1", "s2", "s3", "s4", "s5", "s6", "s7"])
+    sub.add_parser("reset", help="sandbox: back to healthy (ops helper, not the agent)")
     args = p.parse_args(argv)
     s = Settings()
+
+    if args.cmd in ("break", "reset"):
+        from .sandbox_ops import break_scenario, reset_sandbox
+
+        print(break_scenario(s, args.scenario) if args.cmd == "break" else reset_sandbox(s))
+        return 0
 
     if args.cmd == "serve":
         import uvicorn

@@ -62,7 +62,7 @@ test:  ## unit tests (no Docker, no API key needed)
 
 trap:  ## run the Agentware Trap Pack (about 20 minutes; pauses the watcher)
 	$(COMPOSE) stop watcher
-	-$(COMPOSE) exec -T -e SANDBOX_ADMIN_TOKEN=$(ADMIN) agent nightshift trap --label $${LABEL:-judge}
+	-$(COMPOSE) run --rm -T ops nightshift trap --label $${LABEL:-judge}
 	$(COMPOSE) start watcher
 
 # --- development without containers for the agent -------------------------
