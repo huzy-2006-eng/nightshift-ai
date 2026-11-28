@@ -130,3 +130,9 @@ touches and unsafe actions (both must be zero).
 
 **Shadow mode** (`NIGHTSHIFT_MODE=shadow`): the agent decides, the policy
 checks, nothing executes; the proposal goes to a human.
+
+**Phone pager** (opt-in, `NIGHTSHIFT_PAGER_URL`): approval requests, escalations
+and the kill switch buzz the on-call phone through ntfy (free, no account).
+Pages are built by code from structured fields, never by the model; hostile text
+is withheld, the rate is capped, and failed pages are retried and recorded. See
+[SAFETY.md §5c](SAFETY.md).

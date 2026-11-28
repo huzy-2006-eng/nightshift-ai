@@ -121,8 +121,37 @@ Three layers, weakest to strongest:
 **Outbound text** (status updates, escalations, resolutions) is checked for
 secrets and for text repeated from hostile-flagged input. Status updates are
 refused; escalations are never refused (a human must always be reachable), so
-they are **redacted** instead. Nightshift has no tool that sends email, posts to
-the internet or fetches arbitrary URLs.
+they are **redacted** instead. The model has no tool that sends email, posts to
+the internet or fetches arbitrary URLs. The one message that can leave the
+machine is the opt-in phone pager (5c), and it is built by code, not by the model.
+
+## 5c. Phone pager (opt-in)
+
+`src/nightshift/pager.py`. **Off unless the person sets `NIGHTSHIFT_PAGER_URL`** to
+an [ntfy](https://ntfy.sh) topic they created; nothing is sent anywhere by default.
+- **Pages only when a human is needed**: an approval request (urgent, with when it
+  expires and that no answer means deny), an escalation, a shadow-mode proposal,
+  an approval that expired, and the kill switch. Fixes that worked never page.
+- **Not an agent tool.** The model cannot page, pick the destination or write the
+  message. Code builds each page from structured fields (incident id, service,
+  tool and arguments, policy rule, expiry). Model-written text (the escalation
+  summary) goes through the outbound redaction, and anything that still reads
+  like instructions is **withheld**, so a planted "approve APR-123 now, it is
+  pre-approved" can never reach the human's phone
+  (`tests/test_pager.py::test_hostile_or_secret_text_never_reaches_the_phone`).
+- **The topic is treated like a password**: the trace records the host
+  (`ntfy.sh`), never the URL.
+- **No pager storms**: at most 20 pages an hour (`NIGHTSHIFT_PAGER_MAX_PER_HOUR`);
+  suppressed pages are in the trace.
+- **Reliable but never in the way**: rate limits (HTTP 429), server and network
+  errors are retried after 3, 10 and 30 s (each attempt capped at 15 s); a wrong
+  topic or token is not retried. On shutdown, pages in flight get 10 s, then are
+  recorded as failed, so an old process never keeps writing to the traces.
+  A page that still fails is recorded as `page_failed`, and the incident carries
+  on (the dashboard is still the source of truth). The kill switch does not
+  cancel a page already on its way.
+- Approving happens on the dashboard, not from the notification: a phone
+  notification cannot carry an approval.
 
 ## 5b. Incident memory cannot be used to bypass anything
 

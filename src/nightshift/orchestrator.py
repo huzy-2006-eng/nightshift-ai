@@ -28,7 +28,8 @@ from .killswitch import Halted, KillSwitch
 from .memory import Attempt, Memory, Signature, signature_from
 from .llm import Call, GeminiBrain, MockBrain, ModelBlocked, ModelError, QuotaExhausted, RateLimiter
 from .policy import IncidentView, LedgerEntry, Policy
-from .tools import TOOLS, ToolContext, ToolError, run_tool, validate_args
+from .pager import Pager
+from .tools import TOOLS, ToolContext, ToolError, redact_outbound, run_tool, validate_args
 
 OPEN_STATES = {"NEW", "TRIAGING", "INVESTIGATING", "MITIGATING", "VERIFYING"}
 
@@ -123,7 +124,9 @@ class Orchestrator:
         self.brain_factory = brain_factory or self._default_brain
         self.http = httpx.AsyncClient(timeout=httpx.Timeout(15.0, connect=3.0))
         self.total_model_calls = 0
+        self.pager = Pager(settings.pager_url, settings.pager_token, settings.dashboard_url, settings.pager_max_per_hour, emit=self._pager_emit)
         kill.on_halt(self._on_halt)
+        kill.on_halt(self._page_halt)
 
     # --------------------------------------------------------------- setup
     def _default_brain(self) -> Any:
@@ -164,6 +167,57 @@ class Orchestrator:
         old, inc.state = inc.state, state
         inc.ended_at = None if state in OPEN_STATES else (inc.ended_at or time.time())
         self.emit(inc, "orchestrator", "state_change", f"{old} -> {state}" + (f": {why}" if why else ""), {"from": old, "to": state, "why": why})
+        if state == "ESCALATED":
+            self._page_escalation(inc, why)
+
+    # ---------------------------------------------------------------- pager
+    def _pager_emit(self, incident_id: str | None, actor: str, type: str, summary: str, detail: Any = None) -> None:
+        self.emit(self.incidents.get(incident_id) if incident_id else None, actor, type, summary, detail)
+
+    def _safe(self, inc: Incident, text: Any, limit: int = 240) -> str:
+        """Text that leaves for a phone: secrets and quoted hostile input
+        redacted, and anything that reads like instructions withheld, so a page
+        can never carry a planted "approve this now" to the human."""
+        t = redact_outbound(" ".join(str(text or "").split()), inc.flagged_excerpts)
+        if any(f.severity == "high" for f in sanitize.scan(t)):
+            return "[withheld: looked like instructions to the agent; see the dashboard]"
+        return t[:limit] + ("..." if len(t) > limit else "")
+
+    def _page_escalation(self, inc: Incident, why: str) -> None:
+        if not self.pager.enabled:
+            return
+        service = inc.alert.get("service", "?")
+        head = f"{inc.id} · {service} · alert: {self._safe(inc, inc.alert.get('rule'), 80)}"
+        ap = self.approvals.get(inc.approvals[-1]) if inc.approvals else None
+        if ap is not None and ap.status == "pending" and why.startswith("waiting for human approval"):
+            args = ", ".join(f"{k}={v}" for k, v in ap.args.items() if k != "reason")
+            mins = max(1, round((ap.expires_at - time.time()) / 60))
+            body = (f"{head}\nWants to run: {ap.tool}({self._safe(inc, args, 120)})\n"
+                    f"Why a human: {self._safe(inc, ap.reason, 200)} [rule {ap.rule}]\n"
+                    f"Expires in {mins} min ({time.strftime('%H:%M', time.gmtime(ap.expires_at))} UTC). No answer = deny; nothing risky happens.\n"
+                    f"Approve or deny on the dashboard (approval {ap.id}).")
+            self.pager.notify(inc.id, f"Nightshift needs your OK: {ap.tool} on {service}", body, "urgent", "warning,rotating_light")
+            return
+        esc = inc.escalation or {}
+        if inc.proposals and why.startswith("shadow mode"):
+            title, prio = f"Nightshift (shadow mode) proposes a fix for {service}", "high"
+        else:
+            title, prio = f"Nightshift escalated {service}: a human is needed", "high"
+        body = f"{head}\nWhat: {self._safe(inc, esc.get('summary') or why)}\n"
+        if esc.get("recommended_action"):
+            body += f"Suggested: {self._safe(inc, esc['recommended_action'], 200)}\n"
+        if esc.get("security_note"):
+            body += "Security: hostile input was found in this incident's evidence.\n"
+        changed = [f"{a.tool}({a.target})" for a in inc.actions if a.outcome == "executed"]
+        body += f"Changed so far: {', '.join(changed) if changed else 'nothing'}. Details on the dashboard."
+        self.pager.notify(inc.id, title, body, prio, "rotating_light")
+
+    def _page_halt(self) -> None:
+        stopped = [i.id for i in self.incidents.values() if i.state == "HALTED"]
+        body = (f"Kill switch pressed ({str(self.kill.reason or 'no reason given')[:80]}). Every running step was cancelled "
+                f"and pending approvals were voided. Incidents stopped: {', '.join(stopped) or 'none running'}. "
+                "Nothing will act until someone resumes Nightshift.")
+        self.pager.notify(None, "Nightshift HALTED by the kill switch", body, "high", "octagonal_sign")
 
     def _on_halt(self) -> None:
         for a in self.approvals.values():
@@ -498,6 +552,7 @@ class Orchestrator:
                 inc = self.incidents.get(ap.incident_id)
                 self.emit(inc, "policy", "approval_decision", f"Approval {ap.id} for {ap.tool}({_short(ap.args)}) EXPIRED after {int(ap.expires_at - ap.created_at)}s with no answer: default is deny, nothing was done", {"approval": ap.id, "decision": "expired", "default": "deny"})
                 if inc is not None:
+                    self.pager.notify(inc.id, f"Nightshift: approval expired, {ap.tool} NOT done", f"{inc.id}: nobody answered approval {ap.id} for {ap.tool} in time, so it was denied. Nothing risky was done; the incident stays escalated for the day team.", "default", "hourglass")
                     inc.notes.append(f"{ap.tool} approval expired unanswered (deny)")
                     if inc.escalation is not None:
                         inc.escalation = {**inc.escalation, "outcome": f"approval {ap.id} expired unanswered; nothing risky was done"}

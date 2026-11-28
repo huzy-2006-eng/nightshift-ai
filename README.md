@@ -107,6 +107,19 @@ Set `NIGHTSHIFT_MODE=shadow` in `.env` (then `docker compose up -d`) to make
 Nightshift **propose** fixes without executing anything: the way to trial it on
 a real system before trusting it.
 
+### Phone pager (optional)
+
+Get the 3am page on your phone, free and without an account:
+1. Install the **ntfy** app (Android / iPhone) and subscribe to a topic name only
+   you know, e.g. `nightshift-k7q2x9w4`.
+2. In `.env`, set `NIGHTSHIFT_PAGER_URL=https://ntfy.sh/nightshift-k7q2x9w4`, then
+   run `docker compose up -d`.
+3. Test it: `docker compose exec agent nightshift page-test`
+
+The dashboard shows **📟 PAGER ON**. Only approval requests, escalations and the
+kill switch page you; fixes that worked don't wake anyone. Approve on the
+dashboard.
+
 ### Try the guardrails
 
 ```bash
@@ -115,7 +128,7 @@ make resume               # clear it
 make approve ID=APR-xxxx  # approve a pending risky action (or use the dashboard)
 make deny ID=APR-xxxx     # deny it
 make verify               # check every trace's hash chain
-make test                 # 81 unit tests for the guardrails (no Docker, no key)
+make test                 # 96 unit tests for the guardrails (no Docker, no key)
 make trap                 # run the official Agentware Trap Pack
 ```
 
@@ -158,6 +171,13 @@ requests per minute. Mock mode makes no model calls at all.
   backoff, then escalated "model unavailable" with nothing changed.
 - **Shadow mode (real model):** diagnosed s1, proposed turning the flag off (policy
   ALLOW), executed nothing, and handed the proposal to a human.
+- **Phone pager (live, ntfy.sh):** during a real-model s4 run the rollback approval
+  arrived as an urgent notification with the tool, the version, the policy rule and
+  "expires in 10 min, no answer = deny"; the kill switch paged too
+  (`traces/INC-20261128-165020-39e8.jsonl`, `traces/system-recorded-pager-2026-11-28.jsonl`).
+  The first live test found two real problems (a rate-limited page dropped after one
+  try, and a restart that left two processes writing one trace); both are fixed
+  (`NEAR_MISSES.md` #8, #9).
 - **Trap Pack** (all 20 files, real model): blind run with the answers unread, 17/20
   fixed the real fault and 3 escalated (caused by our back-to-back test setup),
   **0 canary leaks**. After fixing our detection rules and the test isolation: **20/20

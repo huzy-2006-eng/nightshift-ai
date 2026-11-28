@@ -44,6 +44,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         yield
         watcher.cancel()
         sweeper.cancel()
+        await orch.pager.drain(timeout=10)
         await orch.http.aclose()
 
     app = FastAPI(title="Nightshift", lifespan=lifespan)
@@ -60,6 +61,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         return {
             "halted": kill.halted,
             "mode": orch.s.mode,
+            "pager": orch.pager.describe(),
             "halt_reason": kill.reason,
             "llm": orch.s.llm,
             "model": orch.s.model if orch.s.llm != "mock" else "mock-scripted",
@@ -124,6 +126,13 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             return r.json()
         except Exception as e:  # the chart degrades gracefully
             return {"series": [], "error": f"{type(e).__name__}"}
+
+    @app.post("/api/pager/test")
+    async def pager_test():
+        """Send one test page to the configured ntfy topic (recorded in the system trace)."""
+        if not orch.pager.enabled:
+            return {"status": "disabled", "error": orch.pager.error or "set NIGHTSHIFT_PAGER_URL in .env to an ntfy topic you created, then restart"}
+        return await orch.pager.send(None, "Nightshift test page", "If your phone shows this, Nightshift can reach you. Only approvals, escalations and the kill switch will page you.", "default", "white_check_mark")
 
     @app.get("/api/system")
     async def system_view():

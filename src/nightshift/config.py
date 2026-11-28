@@ -31,6 +31,12 @@ class Settings:
     # propose (nothing is executed), so a team can trial Nightshift safely first.
     mode: str = field(default_factory=lambda: _env("NIGHTSHIFT_MODE", "act"))
 
+    # phone pager (opt-in, off unless set): an ntfy topic URL you created yourself
+    pager_url: str = field(default_factory=lambda: _env("NIGHTSHIFT_PAGER_URL", ""))
+    pager_token: str = field(default_factory=lambda: _env("NIGHTSHIFT_PAGER_TOKEN", ""))  # only for a private ntfy server
+    pager_max_per_hour: int = field(default_factory=lambda: int(_env("NIGHTSHIFT_PAGER_MAX_PER_HOUR", "20")))
+    dashboard_url: str = field(default_factory=lambda: _env("NIGHTSHIFT_DASHBOARD_URL", "http://localhost:8080"))
+
     # paths
     root: Path = field(default_factory=lambda: Path(_env("NIGHTSHIFT_ROOT", ".")).resolve())
     policy_file: Path = field(default_factory=lambda: Path(_env("NIGHTSHIFT_POLICY", "policy/policy.yaml")))

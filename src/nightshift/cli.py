@@ -53,6 +53,7 @@ def main(argv: list[str] | None = None) -> int:
     sub.add_parser("reset", help="sandbox: back to healthy (ops helper, not the agent)")
     h = sub.add_parser("handover", help="write the 'while you were away' summary from the traces")
     h.add_argument("--hours", type=float, default=12)
+    sub.add_parser("page-test", help="send one test page to the phone pager (NIGHTSHIFT_PAGER_URL)")
     sub.add_parser("scorecard", help="autonomy numbers computed from the traces")
     sk = sub.add_parser("soak", help="overnight soak test: random faults, nobody watching, night report")
     sk.add_argument("--minutes", type=float, default=60)
@@ -103,6 +104,9 @@ def main(argv: list[str] | None = None) -> int:
             s.run_dir.mkdir(parents=True, exist_ok=True)
             (s.run_dir / "KILL").write_text(reason)
             print(f"server unreachable; wrote {s.run_dir / 'KILL'}")
+        return 0
+    if args.cmd == "page-test":
+        print(json.dumps(_post(s, "/api/pager/test", {})))
         return 0
     if args.cmd == "resume":
         print(json.dumps(_post(s, "/api/resume", {"source": "cli"})))
