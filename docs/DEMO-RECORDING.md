@@ -78,7 +78,10 @@ docker compose run --rm ops nightshift reset
 
 ## D. Making Shot 4 (the approval) happen on cue
 
-s4 is a memory leak. Nightshift often first fixes it **by itself with a restart**
+s4 is a memory leak, and it is slow to show: the shop only starts failing once
+it has leaked 120 MB, **about 2 minutes** after `break s4` (watch
+`memory_extra_mb` climb at `http://localhost:8081/health`). Nothing appears on
+the dashboard before that. Then Nightshift often first fixes it **by itself with a restart**
 (no human needed, so no approval and no buzz). The leak comes back after a few
 minutes; then the restart guardrails (no repeat restart within 15 minutes, max 2
 per hour) block another restart and Nightshift asks you for the rollback.

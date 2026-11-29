@@ -67,6 +67,9 @@ def break_scenario(s: Settings, scenario: str) -> str:
         _admin(s, "/admin/fault", {"scenario": "s1"})
         return "s8: model provider 'down' (run/MODEL_OUTAGE) and the bad flag injected. Watch Nightshift retry, then escalate."
     _admin(s, "/admin/fault", {"scenario": scenario})
+    if scenario == "s4":
+        return ("s4: fault injected. The memory leak builds up first: errors start after about 2 minutes "
+                "(watch memory_extra_mb climb toward 120 at http://localhost:8081/health), then the watcher pages Nightshift.")
     return f"{scenario}: fault injected. The watcher will page Nightshift in about 20 seconds."
 
 
