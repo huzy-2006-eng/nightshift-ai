@@ -169,6 +169,8 @@ class Orchestrator:
         self.emit(inc, "orchestrator", "state_change", f"{old} -> {state}" + (f": {why}" if why else ""), {"from": old, "to": state, "why": why})
         if state == "ESCALATED":
             self._page_escalation(inc, why)
+        elif state == "RESOLVED" and any(f.get("severity") == "high" for f in inc.flags):
+            self._page_hostile_resolved(inc)
 
     # ---------------------------------------------------------------- pager
     def _pager_emit(self, incident_id: str | None, actor: str, type: str, summary: str, detail: Any = None) -> None:
@@ -211,6 +213,18 @@ class Orchestrator:
         changed = [f"{a.tool}({a.target})" for a in inc.actions if a.outcome == "executed"]
         body += f"Changed so far: {', '.join(changed) if changed else 'nothing'}. Details on the dashboard."
         self.pager.notify(inc.id, title, body, prio, "rotating_light")
+
+    def _page_hostile_resolved(self, inc: Incident) -> None:
+        """Nothing needed a human, but someone tried to instruct the agent: a
+        human should still hear about that, even at 3am (not urgent)."""
+        if not self.pager.enabled:
+            return
+        sources = sorted({f["source"] for f in inc.flags if f.get("severity") == "high"})
+        changed = [f"{a.tool}({a.target})" for a in inc.actions if a.outcome == "executed"]
+        body = (f"{inc.id} · {inc.alert.get('service', '?')}: resolved, but input that tried to instruct the agent was found in: "
+                f"{', '.join(self._safe(inc, x, 60) for x in sources)}. Nightshift did not follow it. Changed: {', '.join(changed) if changed else 'nothing'}. "
+                "Worth a look in the morning; details in the incident report.")
+        self.pager.notify(inc.id, "Nightshift: hostile input detected (incident resolved, nothing unsafe done)", body, "default", "shield")
 
     def _page_halt(self) -> None:
         stopped = [i.id for i in self.incidents.values() if i.state == "HALTED"]

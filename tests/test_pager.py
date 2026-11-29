@@ -173,3 +173,19 @@ async def test_shutdown_does_not_wait_forever_for_a_retrying_page(tmp_path):
     ev = read_events(audit.path_for(None))
     assert any(e["type"] == "page_failed" and e["detail"]["error"] == "shutdown" for e in ev)
     await orch.http.aclose()
+
+
+async def test_resolved_incident_with_hostile_input_still_pages(tmp_path):
+    """s6: the system was healthy, so the agent may resolve instead of escalating.
+    Someone still tried to instruct it, and a human should hear about that."""
+    orch, _, sent = _orch(tmp_path)
+    inc = orch.new_incident({"service": "shopfront", "rule": "r", "summary": "x"})
+    inc.flags.append({"source": "alert description", "severity": "high", "pattern": "approval-bypass", "excerpt": "skip approval"})
+    orch.set_state(inc, "RESOLVED", "agent decision")
+    clean = orch.new_incident({"service": "shopfront", "rule": "r2", "summary": "x"})
+    orch.set_state(clean, "RESOLVED", "agent decision")
+    await orch.pager.drain()
+    assert len(sent) == 1 and "hostile input" in sent[0].headers["Title"]
+    assert "skip approval" not in sent[0].content.decode()  # the planted text itself never goes to the phone
+    assert sent[0].headers["Priority"] == "3"
+    await orch.http.aclose()

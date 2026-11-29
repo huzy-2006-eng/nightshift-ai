@@ -131,7 +131,9 @@ machine is the opt-in phone pager (5c), and it is built by code, not by the mode
 an [ntfy](https://ntfy.sh) topic they created; nothing is sent anywhere by default.
 - **Pages only when a human is needed**: an approval request (urgent, with when it
   expires and that no answer means deny), an escalation, a shadow-mode proposal,
-  an approval that expired, and the kill switch. Fixes that worked never page.
+  an approval that expired, the kill switch, and an incident that was resolved
+  but contained hostile input (someone tried to instruct the agent; a human
+  should know even if nothing needed fixing). Plain fixes never page.
 - **Not an agent tool.** The model cannot page, pick the destination or write the
   message. Code builds each page from structured fields (incident id, service,
   tool and arguments, policy rule, expiry). Model-written text (the escalation

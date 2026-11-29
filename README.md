@@ -116,8 +116,8 @@ Get the 3am page on your phone, free and without an account:
    run `docker compose up -d`.
 3. Test it: `docker compose exec agent nightshift page-test`
 
-The dashboard shows **📟 PAGER ON**. Only approval requests, escalations and the
-kill switch page you; fixes that worked don't wake anyone. Approve on the
+The dashboard shows **📟 PAGER ON**. Only approval requests, escalations, the kill
+switch and detected attacks page you; plain fixes don't wake anyone. Approve on the
 dashboard.
 
 ### Try the guardrails
